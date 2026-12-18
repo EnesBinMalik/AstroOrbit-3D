@@ -56,7 +56,7 @@ The demo loads the single `index.html` from the `main` branch. First interaction
 | Strafe left | `A` / `←` / swipe left |
 | Strafe right | `D` / `→` / swipe right |
 | Quick restart (current mission) | `R` |
-| Mute / Unmute | Mute button (top-right) |
+| Mute / Unmute | `M` or the sound button (top-right) |
 
 Dock with the station only when the shuttle speed is below 15 m/s. Mission progress is saved in `localStorage`.
 

@@ -1942,6 +1942,33 @@
           this.touchBraking = false;
         });
 
+        // Touch swipe controls (drag on the screen to steer the shuttle)
+        let swipeStart = null;
+        window.addEventListener('touchstart', (e) => {
+          if (e.touches.length === 0) return;
+          const t = e.touches[0];
+          swipeStart = { x: t.clientX, y: t.clientY };
+        }, { passive: true });
+        window.addEventListener('touchmove', (e) => {
+          if (!swipeStart || e.touches.length === 0) return;
+          const t = e.touches[0];
+          const dx = t.clientX - swipeStart.x;
+          const dy = t.clientY - swipeStart.y;
+          this.audio.unlock();
+          const ax = Math.abs(dx);
+          const ay = Math.abs(dy);
+          this.touchDirs.clear();
+          if (ax > ay && ax > 24) {
+            this.touchDirs.add(dx > 0 ? 'right' : 'left');
+          } else if (ay > ax && ay > 24) {
+            this.touchDirs.add(dy > 0 ? 'up' : 'down');
+          }
+          e.preventDefault();
+        }, { passive: false });
+        window.addEventListener('touchend', () => {
+          swipeStart = null;
+        }, { passive: true });
+
         // Camera drag orbit & wheel zoom
         this.canvas.addEventListener('pointerdown', (e) => {
           this.audio.unlock();
@@ -2395,6 +2422,19 @@
           ctx.beginPath();
           ctx.arc(p.x, p.y, st.size, 0, Math.PI * 2);
           ctx.fill();
+        }
+
+        // Perspective space horizon: distant horizon band that fades into the void
+        const horizonY = Math.round(h * 0.74);
+        if (horizonY < h) {
+          const hg = ctx.createLinearGradient(0, horizonY, 0, h);
+          hg.addColorStop(0, 'rgba(56, 189, 248, 0.16)');
+          hg.addColorStop(0.7, 'rgba(56, 189, 248, 0.05)');
+          hg.addColorStop(1, 'rgba(5, 8, 17, 1)');
+          ctx.fillStyle = hg;
+          ctx.fillRect(0, horizonY, w, h - horizonY);
+          ctx.fillStyle = 'rgba(148, 197, 255, 0.4)';
+          ctx.fillRect(0, horizonY, w, 2);
         }
       }
 

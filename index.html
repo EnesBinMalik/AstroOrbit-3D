@@ -1,0 +1,3121 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>AstroOrbit 3D</title>
+  <meta name="description" content="Gerçek zamanlı Newton kütleçekimi, RK4 yörünge tahmini ve 3D perspektif projeksiyonlu uzay istasyonu kenetlenme simülasyonu." />
+  <meta property="og:title" content="AstroOrbit 3D" />
+  <meta property="og:description" content="Gerçek zamanlı Newton kütleçekimi, RK4 yörünge tahmini ve 3D perspektif projeksiyonlu uzay istasyonu kenetlenme simülasyonu." />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <style>
+    :root {
+      --bg-void: #050811;
+      --surface-glass: rgba(9, 14, 26, 0.78);
+      --surface-panel: rgba(12, 19, 34, 0.88);
+      --surface-subtle: rgba(255, 255, 255, 0.05);
+      --border-hairline: rgba(148, 163, 184, 0.18);
+      --border-strong: rgba(148, 163, 184, 0.34);
+      --text-primary: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+      --accent-cyan: #22d3ee;
+      --accent-cyan-soft: rgba(34, 211, 238, 0.14);
+      --accent-emerald: #10b981;
+      --accent-emerald-soft: rgba(16, 185, 129, 0.16);
+      --accent-amber: #f59e0b;
+      --accent-amber-soft: rgba(245, 158, 11, 0.16);
+      --accent-rose: #f43f5e;
+      --accent-rose-soft: rgba(244, 63, 94, 0.16);
+      --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-void);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      cursor: grab;
+    }
+
+    #game-canvas:active {
+      cursor: grabbing;
+    }
+
+    /* Telemetry HUD */
+    .hud-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 16px 20px 14px;
+      z-index: 10;
+      transition: opacity 0.2s ease;
+    }
+
+    .hud-layer.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .hud-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .hud-row-bottom {
+      align-items: flex-end;
+    }
+
+    .hud-panel {
+      background: var(--surface-glass);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border-hairline);
+      border-radius: 10px;
+      padding: 10px 14px;
+      pointer-events: auto;
+    }
+
+    .mission-meta {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      white-space: nowrap;
+    }
+
+    .mission-index {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 12px;
+      color: var(--accent-cyan);
+      font-weight: 600;
+      letter-spacing: 0.03em;
+    }
+
+    .meta-sep {
+      color: var(--text-muted);
+      font-size: 12px;
+    }
+
+    .mission-title-hud {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-primary);
+      letter-spacing: 0.01em;
+    }
+
+    .score-line {
+      margin-top: 4px;
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    .score-line strong {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      color: var(--text-primary);
+      font-weight: 600;
+      margin-left: 4px;
+    }
+
+    .hud-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      pointer-events: auto;
+    }
+
+    .btn-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 36px;
+      padding: 0 12px;
+      background: var(--surface-glass);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border-hairline);
+      border-radius: 8px;
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 500;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+    }
+
+    .btn-icon:hover {
+      background: rgba(24, 34, 56, 0.92);
+      border-color: var(--border-strong);
+    }
+
+    .btn-icon:active {
+      transform: scale(0.97);
+    }
+
+    .btn-icon:focus-visible,
+    .btn-primary:focus-visible,
+    .btn-secondary:focus-visible,
+    .mission-tile:focus-visible {
+      outline: 2px solid var(--accent-cyan);
+      outline-offset: 2px;
+    }
+
+    .btn-icon[aria-pressed="true"] {
+      color: var(--text-secondary);
+    }
+
+    .btn-icon svg {
+      width: 15px;
+      height: 15px;
+      flex-shrink: 0;
+    }
+
+    .telemetry-strip {
+      display: flex;
+      align-items: flex-end;
+      gap: 20px;
+      padding: 12px 16px;
+    }
+
+    .metric-block {
+      display: flex;
+      flex-direction: column;
+      min-width: 82px;
+    }
+
+    .metric-label {
+      font-size: 11px;
+      color: var(--text-secondary);
+      letter-spacing: 0.02em;
+      margin-bottom: 2px;
+      white-space: nowrap;
+    }
+
+    .metric-value-row {
+      display: flex;
+      align-items: baseline;
+      gap: 4px;
+      white-space: nowrap;
+    }
+
+    .metric-value {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 20px;
+      font-weight: 700;
+      line-height: 1.1;
+      color: var(--text-primary);
+    }
+
+    .metric-value.safe {
+      color: var(--accent-emerald);
+    }
+
+    .metric-value.warn {
+      color: var(--accent-amber);
+    }
+
+    .metric-value.danger {
+      color: var(--accent-rose);
+    }
+
+    .metric-unit {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+
+    .metric-sub {
+      margin-top: 3px;
+      font-size: 11px;
+      font-family: var(--font-mono);
+      white-space: nowrap;
+    }
+
+    .metric-sub.safe { color: var(--accent-emerald); }
+    .metric-sub.warn { color: var(--accent-amber); }
+    .metric-sub.danger { color: var(--accent-rose); }
+    .metric-sub.muted { color: var(--text-muted); }
+
+    .fuel-bar-track {
+      margin-top: 5px;
+      width: 100%;
+      min-width: 96px;
+      height: 4px;
+      border-radius: 99px;
+      background: rgba(148, 163, 184, 0.2);
+      overflow: hidden;
+    }
+
+    .fuel-bar-fill {
+      height: 100%;
+      width: 100%;
+      background: var(--accent-cyan);
+      transition: width 0.08s linear, background-color 0.2s ease;
+      transform-origin: left center;
+    }
+
+    .metric-divider {
+      width: 1px;
+      height: 36px;
+      background: var(--border-hairline);
+      flex-shrink: 0;
+    }
+
+    .hud-signature {
+      font-size: 11px;
+      color: rgba(148, 163, 184, 0.72);
+      letter-spacing: 0.02em;
+      text-align: center;
+      white-space: nowrap;
+      padding-bottom: 2px;
+      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8);
+    }
+
+    .dock-guide-panel {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 4px;
+      min-width: 170px;
+      text-align: right;
+    }
+
+    .dock-state-label {
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      white-space: nowrap;
+    }
+
+    .dock-state-label.safe { color: var(--accent-emerald); }
+    .dock-state-label.warn { color: var(--accent-amber); }
+    .dock-state-label.neutral { color: var(--text-secondary); }
+
+    .dock-hint-line {
+      font-size: 11px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    .kbd {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid var(--border-hairline);
+      color: var(--text-primary);
+      margin: 0 1px;
+    }
+
+    /* Transient event banner (e.g., Gravity Assist) */
+    .toast-banner {
+      position: fixed;
+      top: 74px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-8px);
+      background: rgba(10, 18, 32, 0.86);
+      border: 1px solid rgba(34, 211, 238, 0.45);
+      border-radius: 8px;
+      padding: 7px 14px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--accent-cyan);
+      letter-spacing: 0.02em;
+      pointer-events: none;
+      opacity: 0;
+      z-index: 15;
+      white-space: nowrap;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    .toast-banner.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Touch controls for mobile / tablet */
+    .touch-controls {
+      display: none;
+      position: fixed;
+      bottom: 84px;
+      right: 16px;
+      z-index: 14;
+      pointer-events: auto;
+      gap: 6px;
+      grid-template-columns: repeat(3, 44px);
+      grid-template-rows: repeat(2, 44px);
+    }
+
+    .touch-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: 8px;
+      background: rgba(12, 19, 34, 0.72);
+      border: 1px solid var(--border-hairline);
+      color: var(--text-primary);
+      font-family: var(--font-mono);
+      font-size: 14px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+    }
+
+    .touch-btn.active {
+      background: var(--accent-cyan-soft);
+      border-color: var(--accent-cyan);
+      color: var(--accent-cyan);
+    }
+
+    .touch-brake {
+      position: fixed;
+      bottom: 84px;
+      left: 16px;
+      z-index: 14;
+      display: none;
+      height: 44px;
+      padding: 0 14px;
+      border-radius: 8px;
+      background: rgba(12, 19, 34, 0.72);
+      border: 1px solid var(--border-hairline);
+      color: var(--text-primary);
+      font-size: 12px;
+      font-weight: 600;
+      touch-action: none;
+    }
+
+    .touch-brake.active {
+      background: var(--accent-amber-soft);
+      border-color: var(--accent-amber);
+      color: var(--accent-amber);
+    }
+
+    /* Overlay Modals (Glassmorphism Briefing / Summary) */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: rgba(3, 6, 13, 0.44);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      transition: opacity 0.2s ease;
+    }
+
+    .overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .card {
+      width: 100%;
+      max-width: 680px;
+      max-height: calc(100vh - 40px);
+      overflow-y: auto;
+      background: rgba(9, 14, 26, 0.86);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid var(--border-hairline);
+      border-radius: 14px;
+      padding: 28px 32px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+    }
+
+    .card-compact {
+      max-width: 480px;
+    }
+
+    .brand-kicker {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--accent-cyan);
+      letter-spacing: 0.06em;
+      margin-bottom: 6px;
+    }
+
+    .card-title {
+      font-size: clamp(28px, 4vw, 38px);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.1;
+      color: var(--text-primary);
+      text-wrap: balance;
+    }
+
+    .card-subtitle {
+      margin-top: 8px;
+      font-size: 14px;
+      line-height: 1.55;
+      color: var(--text-secondary);
+      max-width: 56ch;
+    }
+
+    .divider {
+      height: 1px;
+      background: var(--border-hairline);
+      margin: 20px 0;
+    }
+
+    .section-heading {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      letter-spacing: 0.02em;
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+
+    .section-heading span.mono {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+
+    .mission-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .mission-tile {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      text-align: left;
+      padding: 10px 11px;
+      border-radius: 9px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border-hairline);
+      color: var(--text-primary);
+      cursor: pointer;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .mission-tile:hover {
+      background: rgba(255, 255, 255, 0.07);
+      border-color: var(--border-strong);
+    }
+
+    .mission-tile.selected {
+      background: var(--accent-cyan-soft);
+      border-color: var(--accent-cyan);
+    }
+
+    .mission-tile-top {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 4px;
+    }
+
+    .tile-num {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 11px;
+      color: var(--accent-cyan);
+      font-weight: 600;
+    }
+
+    .tile-stars {
+      font-size: 11px;
+      letter-spacing: 1px;
+      color: var(--accent-amber);
+    }
+
+    .tile-stars.empty {
+      color: rgba(148, 163, 184, 0.28);
+    }
+
+    .tile-name {
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.25;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      width: 100%;
+    }
+
+    .tile-best {
+      margin-top: 3px;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 10px;
+      color: var(--text-muted);
+    }
+
+    .briefing-strip {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 16px;
+      align-items: center;
+    }
+
+    .briefing-name {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .briefing-desc {
+      margin-top: 3px;
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--text-secondary);
+    }
+
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      margin-top: 14px;
+    }
+
+    .controls-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+
+    .btn-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 20px;
+      flex-wrap: wrap;
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      height: 42px;
+      padding: 0 22px;
+      border: none;
+      border-radius: 8px;
+      background: var(--accent-cyan);
+      color: #041019;
+      font-family: var(--font-sans);
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: filter 0.15s ease, transform 0.1s ease;
+    }
+
+    .btn-primary:hover {
+      filter: brightness(1.08);
+    }
+
+    .btn-primary:active {
+      transform: scale(0.98);
+    }
+
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      height: 42px;
+      padding: 0 18px;
+      border-radius: 8px;
+      background: transparent;
+      border: 1px solid var(--border-strong);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 0.15s ease;
+    }
+
+    .btn-secondary:hover {
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    .card-footer {
+      margin-top: 20px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border-hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .signature-strong {
+      color: var(--text-secondary);
+      font-weight: 500;
+      letter-spacing: 0.01em;
+    }
+
+    /* Summary modal stats */
+    .result-stars {
+      font-size: 30px;
+      letter-spacing: 6px;
+      color: var(--accent-amber);
+      margin-bottom: 6px;
+    }
+
+    .result-stars .dim {
+      color: rgba(148, 163, 184, 0.25);
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 18px;
+    }
+
+    .stat-cell {
+      padding: 12px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border-hairline);
+    }
+
+    .stat-cell-label {
+      font-size: 11px;
+      color: var(--text-secondary);
+      margin-bottom: 4px;
+    }
+
+    .stat-cell-value {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .status-accent-emerald { color: var(--accent-emerald); }
+    .status-accent-rose { color: var(--accent-rose); }
+    .status-accent-amber { color: var(--accent-amber); }
+
+    @media (max-width: 780px) {
+      .hud-layer {
+        padding: 10px 12px;
+      }
+      .telemetry-strip {
+        gap: 12px;
+        padding: 10px 12px;
+      }
+      .metric-block {
+        min-width: 64px;
+      }
+      .metric-value {
+        font-size: 16px;
+      }
+      .metric-divider {
+        height: 28px;
+      }
+      .hud-signature {
+        display: none;
+      }
+      .dock-guide-panel {
+        display: none;
+      }
+      .mission-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .card {
+        padding: 20px;
+      }
+      .briefing-strip {
+        grid-template-columns: 1fr;
+      }
+      .stats-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+      .btn-icon span {
+        display: none;
+      }
+      .btn-icon {
+        width: 36px;
+        padding: 0;
+      }
+      .touch-controls {
+        display: grid;
+      }
+      .touch-brake {
+        display: inline-flex;
+        align-items: center;
+      }
+    }
+
+    @media (pointer: coarse) {
+      .touch-controls {
+        display: grid;
+      }
+      .touch-brake {
+        display: inline-flex;
+        align-items: center;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas" aria-label="AstroOrbit 3D yörünge simülasyonu"></canvas>
+
+  <!-- Transient Physics Event Toast -->
+  <div id="toast-banner" class="toast-banner" role="status" aria-live="polite"></div>
+
+  <!-- Active Telemetry HUD -->
+  <div id="hud-layer" class="hud-layer hidden">
+    <div class="hud-row">
+      <div class="hud-panel">
+        <div class="mission-meta">
+          <span id="hud-mission-index" class="mission-index">Görev 1 / 8</span>
+          <span class="meta-sep">·</span>
+          <span id="hud-mission-title" class="mission-title-hud">Alçak Yörünge Kalibrasyonu</span>
+        </div>
+        <div class="score-line">
+          <span>Skor<strong id="hud-score">0</strong></span>
+          <span>Toplam<strong id="hud-total-score">0</strong></span>
+          <span>Süre<strong id="hud-time">00.0 s</strong></span>
+        </div>
+      </div>
+
+      <div class="hud-actions">
+        <button id="btn-camera" class="btn-icon" type="button" title="Kamera açısını değiştir (C)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"></path>
+            <path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"></path>
+          </svg>
+          <span id="camera-label">3D Eğim</span>
+        </button>
+        <button id="btn-sound" class="btn-icon" type="button" aria-pressed="false" title="Ses aç / kapat (M)">
+          <svg id="icon-sound-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+          </svg>
+          <svg id="icon-sound-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:none">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <line x1="23" y1="9" x2="17" y2="15"></line>
+            <line x1="17" y1="9" x2="23" y2="15"></line>
+          </svg>
+          <span>Ses</span>
+        </button>
+        <button id="btn-reset" class="btn-icon" type="button" title="Görevi sıfırla (R)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+            <path d="M3 3v5h5"></path>
+          </svg>
+          <span>Sıfırla (R)</span>
+        </button>
+        <button id="btn-menu" class="btn-icon" type="button" title="Görev brifingi (P)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="3" y1="6" x2="21" y2="6"></line>
+            <line x1="3" y1="12" x2="21" y2="12"></line>
+            <line x1="3" y1="18" x2="21" y2="18"></line>
+          </svg>
+          <span>Görevler</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="hud-row hud-row-bottom">
+      <div class="hud-panel telemetry-strip">
+        <div class="metric-block">
+          <div class="metric-label">Anlık Hız</div>
+          <div class="metric-value-row">
+            <span id="hud-speed" class="metric-value safe">0.0</span>
+            <span class="metric-unit">m/s</span>
+          </div>
+          <div id="hud-speed-state" class="metric-sub safe">Güvenli &lt; 15</div>
+        </div>
+
+        <div class="metric-divider"></div>
+
+        <div class="metric-block">
+          <div class="metric-label">Hedef Mesafe</div>
+          <div class="metric-value-row">
+            <span id="hud-distance" class="metric-value">0</span>
+            <span class="metric-unit">km</span>
+          </div>
+          <div id="hud-gravity" class="metric-sub muted">g: 0.0 m/s²</div>
+        </div>
+
+        <div class="metric-divider"></div>
+
+        <div class="metric-block">
+          <div class="metric-label">Yakıt</div>
+          <div class="metric-value-row">
+            <span id="hud-fuel" class="metric-value">100</span>
+            <span class="metric-unit">%</span>
+          </div>
+          <div class="fuel-bar-track">
+            <div id="hud-fuel-bar" class="fuel-bar-fill"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-signature">Developed &amp; Engineered by Enes Öztürk</div>
+
+      <div class="hud-panel dock-guide-panel">
+        <div id="hud-dock-state" class="dock-state-label safe">Kenetlenme: Hız Uygun</div>
+        <div class="dock-hint-line"><span class="kbd">WASD</span> İtici · <span class="kbd">Space</span> Fren · <span class="kbd">C</span> Kamera</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Mobile / Touch Directional Pad -->
+  <button id="touch-brake" class="touch-brake" type="button">FREN</button>
+  <div id="touch-controls" class="touch-controls" aria-label="Dokunmatik itici kontrolleri">
+    <div></div>
+    <button class="touch-btn" data-dir="up" type="button" aria-label="Yukarı itici">W</button>
+    <div></div>
+    <button class="touch-btn" data-dir="left" type="button" aria-label="Sola itici">A</button>
+    <button class="touch-btn" data-dir="down" type="button" aria-label="Aşağı itici">S</button>
+    <button class="touch-btn" data-dir="right" type="button" aria-label="Sağa itici">D</button>
+  </div>
+
+  <!-- Briefing / Mission Select Overlay -->
+  <div id="briefing-overlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="briefing-title">
+    <div class="card">
+      <div class="brand-kicker">Yörünge Mekaniği ve Kenetlenme Simülasyonu</div>
+      <h1 id="briefing-title" class="card-title">AstroOrbit 3D</h1>
+      <p class="card-subtitle">
+        Newton'un evrensel kütleçekim yasasını ve RK4 yörünge integrasyonunu kullanarak gezegenlerin çekim alanından faydalanın. Yakıtı tüketmeden hedef uzay istasyonu kenetlenme halkasına <strong>15 m/s altında</strong> giriş yapın.
+      </p>
+
+      <div class="divider"></div>
+
+      <div class="section-heading">
+        <span>Görev Seçimi (8 Bölümlü Sefer)</span>
+        <span id="progress-summary" class="mono">0 / 8 Tamamlandı</span>
+      </div>
+      <div id="mission-grid" class="mission-grid"></div>
+
+      <div class="divider"></div>
+
+      <div class="briefing-strip">
+        <div>
+          <div id="briefing-mission-name" class="briefing-name">1. Alçak Yörünge Kalibrasyonu</div>
+          <p id="briefing-mission-desc" class="briefing-desc">Gezegenin yörünge eğrisini okuyarak iticilerle hızınızı dengeleyin ve hedef istasyona güvenli hızda kenetlenin.</p>
+        </div>
+        <button id="btn-launch" class="btn-primary" type="button">Görevi Başlat</button>
+      </div>
+
+      <div class="controls-row">
+        <span class="controls-item"><span class="kbd">W</span><span class="kbd">A</span><span class="kbd">S</span><span class="kbd">D</span> veya Ok Tuşları: İtici</span>
+        <span class="controls-item"><span class="kbd">Space</span>: Retrograd Fren</span>
+        <span class="controls-item"><span class="kbd">R</span>: Sıfırla</span>
+        <span class="controls-item"><span class="kbd">C</span>: 3D / Üst Görünüm</span>
+        <span class="controls-item">Sürükle / Tekerlek: Kamera</span>
+      </div>
+
+      <div class="card-footer">
+        <span class="signature-strong">Developed &amp; Engineered by Enes Öztürk</span>
+        <span id="briefing-total-score" style="font-family:var(--font-mono);font-variant-numeric:tabular-nums;">En Yüksek Toplam: 0</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Mission Complete / Failed Modal -->
+  <div id="result-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="result-title">
+    <div class="card card-compact">
+      <div id="result-kicker" class="brand-kicker">Görev Sonucu</div>
+      <div id="result-stars" class="result-stars" aria-hidden="true"></div>
+      <h2 id="result-title" class="card-title" style="font-size:28px;">Kenetlenme Başarılı</h2>
+      <p id="result-desc" class="card-subtitle"></p>
+
+      <div class="stats-grid">
+        <div class="stat-cell">
+          <div class="stat-cell-label">Kenetlenme Hızı</div>
+          <div id="res-speed" class="stat-cell-value">0.0 m/s</div>
+        </div>
+        <div class="stat-cell">
+          <div class="stat-cell-label">Kalan Yakıt</div>
+          <div id="res-fuel" class="stat-cell-value">0%</div>
+        </div>
+        <div class="stat-cell">
+          <div class="stat-cell-label">Görev Skoru</div>
+          <div id="res-score" class="stat-cell-value">0</div>
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button id="btn-next" class="btn-primary" type="button">Sonraki Görev (Next Mission)</button>
+        <button id="btn-retry" class="btn-secondary" type="button">Tekrar Oyna (R)</button>
+        <button id="btn-result-menu" class="btn-secondary" type="button">Görevler</button>
+      </div>
+
+      <div class="card-footer">
+        <span class="signature-strong">Developed &amp; Engineered by Enes Öztürk</span>
+        <span id="res-bonus" style="font-family:var(--font-mono);font-variant-numeric:tabular-nums;"></span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    'use strict';
+
+    /* =========================================================================
+       1. CONSTANTS & MISSION DEFINITIONS
+       ========================================================================= */
+    const PHYSICS_CONFIG = {
+      FIXED_DT: 1 / 120,
+      MAX_FRAME_DT: 0.05,
+      SOFTENING: 14,
+      THRUST_ACCEL: 68,          // world units / s^2
+      DISPLAY_SPEED_SCALE: 0.5,  // 1 world unit/s = 0.5 m/s displayed
+      SAFE_DOCK_MS: 15.0,        // safe docking threshold in displayed m/s
+      BASE_FUEL_BURN: 11.2,      // % per second of full burn
+      PREDICT_STEPS: 230,
+      PREDICT_DT: 0.06,
+      WORLD_BOUND_X: 660,
+      WORLD_BOUND_Z: 460
+    };
+
+    const STORAGE_KEY = 'astroorbit3d_save_v1';
+
+    function createAsteroidArc(cx, cz, innerR, outerR, startAngle, endAngle, count, seed, minSize, maxSize) {
+      const list = [];
+      let s = seed >>> 0;
+      const rand = () => {
+        s = (s * 1664525 + 1013904223) >>> 0;
+        return s / 4294967296;
+      };
+      for (let i = 0; i < count; i++) {
+        const t = count === 1 ? 0.5 : i / (count - 1);
+        const angle = startAngle + (endAngle - startAngle) * t + (rand() - 0.5) * 0.14;
+        const r = innerR + (outerR - innerR) * rand();
+        const radius = minSize + (maxSize - minSize) * rand();
+        list.push({
+          x: cx + Math.cos(angle) * r,
+          z: cz + Math.sin(angle) * r,
+          y: (rand() - 0.5) * 14,
+          radius,
+          rotX: rand() * Math.PI * 2,
+          rotY: rand() * Math.PI * 2,
+          speedX: (rand() - 0.5) * 0.9,
+          speedY: (rand() - 0.5) * 0.9,
+          seed: Math.floor(rand() * 100000)
+        });
+      }
+      return list;
+    }
+
+    const MISSIONS = [
+      {
+        id: 1,
+        name: 'Alçak Yörünge Kalibrasyonu',
+        shortName: 'Kalibrasyon',
+        desc: 'Tek bir Dünya benzeri gezegenin çekim alanından faydalanarak istasyona doğru yörünge eğrisini çizin. Girişte Space ile frenleyip 15 m/s altında kenetlenin.',
+        fuelRate: 0.92,
+        start: { x: -245, z: 95, vx: 32, vz: -48 },
+        station: { x: 245, z: -45, dockRadius: 34 },
+        bodies: [
+          { id: 'terra', name: 'Terra', type: 'terrestrial', x: 0, z: 10, radius: 52, mu: 230000, hasAtmo: true, atmoColor: '56, 189, 248' }
+        ],
+        asteroids: []
+      },
+      {
+        id: 2,
+        name: 'Ay Sapanı',
+        shortName: 'Ay Sapanı',
+        desc: 'Yörüngede dönen uydu ve ana gezegen arasındaki çekim koridorundan geçerek yerçekimi sapanıyla yakıt tasarrufu sağlayın.',
+        fuelRate: 1.0,
+        start: { x: -315, z: 115, vx: 26, vz: -46 },
+        station: { x: 275, z: -70, dockRadius: 32 },
+        bodies: [
+          { id: 'earth', name: 'Mavi Gezegen', type: 'terrestrial', x: -75, z: 30, radius: 46, mu: 235000, hasAtmo: true, atmoColor: '56, 189, 248' },
+          { id: 'luna', name: 'Selene', type: 'moon', x: -75, z: 30, orbitCenter: 'earth', orbitRadius: 155, angularSpeed: 0.14, phase: -0.95, radius: 19, mu: 68000, hasAtmo: false }
+        ],
+        asteroids: []
+      },
+      {
+        id: 3,
+        name: 'Halkalı Dev Geçişi',
+        shortName: 'Halkalı Dev',
+        desc: 'Güçlü çekim kuyusuna sahip halkalı gaz devinin dış yörüngesinden süzülerek istasyona ulaşın. Tahmin çizgisini sürekli takip edin.',
+        fuelRate: 1.05,
+        start: { x: -330, z: 135, vx: 40, vz: -52 },
+        station: { x: 320, z: -105, dockRadius: 32 },
+        bodies: [
+          {
+            id: 'chronos', name: 'Aurelia', type: 'gas', x: 0, z: 0, radius: 60, mu: 390000,
+            hasAtmo: true, atmoColor: '251, 191, 36',
+            ring: { inner: 78, outer: 124, tilt: 0.36, color: '214, 188, 138' }
+          }
+        ],
+        asteroids: []
+      },
+      {
+        id: 4,
+        name: 'Asteroit Koridoru',
+        shortName: 'Asteroitler',
+        desc: 'Doğrudan geçişi kapatan yoğun asteroit kuşağının etrafından dolanın veya gezegenin yakın yörüngesini kullanarak içten geçin.',
+        fuelRate: 1.08,
+        start: { x: -320, z: 45, vx: 40, vz: 25 },
+        station: { x: 310, z: -25, dockRadius: 30 },
+        bodies: [
+          { id: 'veris', name: 'Veris', type: 'desert', x: 10, z: 65, radius: 44, mu: 215000, hasAtmo: true, atmoColor: '245, 158, 11' }
+        ],
+        asteroids: [
+          ...createAsteroidArc(10, 65, 135, 165, -2.15, -0.95, 11, 4041, 8, 14),
+          ...createAsteroidArc(10, 65, 220, 250, -1.9, -1.25, 6, 9123, 7, 12)
+        ]
+      },
+      {
+        id: 5,
+        name: 'İkili Yıldız Rezonansı',
+        shortName: 'İkili Yıldız',
+        desc: 'İki parlak yıldızın kütleçekim dengesinin kesiştiği merkez eyer noktasından geçerek yüksek enerjili yörünge transferini tamamlayın.',
+        fuelRate: 1.15,
+        start: { x: -335, z: 120, vx: 37, vz: -5 },
+        station: { x: 325, z: -115, dockRadius: 30 },
+        bodies: [
+          { id: 'solA', name: 'Helios A', type: 'star', x: -105, z: -85, radius: 34, mu: 245000, hasAtmo: true, atmoColor: '251, 191, 36', starColor: '#fde68a' },
+          { id: 'solB', name: 'Helios B', type: 'star', x: 105, z: 85, radius: 31, mu: 225000, hasAtmo: true, atmoColor: '125, 211, 252', starColor: '#e0f2fe' }
+        ],
+        asteroids: []
+      },
+      {
+        id: 6,
+        name: 'Kızıl Kanyon Yaklaşması',
+        shortName: 'Kızıl Kanyon',
+        desc: 'Kaya bloklarıyla daraltılmış yaklaşma koridorunda kızıl gezegenin çekimini avantaja çevirin ve istasyona yumuşak iniş yapın.',
+        fuelRate: 1.18,
+        start: { x: -340, z: 145, vx: 38, vz: -43 },
+        station: { x: 310, z: -125, dockRadius: 28 },
+        bodies: [
+          { id: 'ares', name: 'Rubra', type: 'crimson', x: -20, z: -25, radius: 48, mu: 275000, hasAtmo: true, atmoColor: '248, 113, 113' }
+        ],
+        asteroids: [
+          ...createAsteroidArc(-20, -25, 130, 155, -0.35, 0.55, 8, 2211, 9, 14),
+          ...createAsteroidArc(-20, -25, 130, 160, 2.35, 3.05, 7, 7731, 8, 14),
+          ...createAsteroidArc(225, -45, 22, 42, 0, Math.PI * 1.4, 5, 5509, 7, 11)
+        ]
+      },
+      {
+        id: 7,
+        name: 'Üçlü Kütleçekim Otoyolu',
+        shortName: 'Üçlü Sapan',
+        desc: 'Yıldız, buz devi ve hareketli uydu arasındaki karmaşık çekim dalgalarını okuyarak yakıt rezervlerinizi verimli kullanın.',
+        fuelRate: 1.22,
+        start: { x: -350, z: 10, vx: 44, vz: -50 },
+        station: { x: 345, z: 10, dockRadius: 28 },
+        bodies: [
+          { id: 'beacon', name: 'Kıvılcım', type: 'star', x: -15, z: 135, radius: 34, mu: 245000, hasAtmo: true, atmoColor: '251, 146, 60', starColor: '#fed7aa' },
+          { id: 'glacies', name: 'Glacies', type: 'ice', x: -10, z: -125, radius: 40, mu: 255000, hasAtmo: true, atmoColor: '103, 232, 249' },
+          { id: 'shard', name: 'Boreas', type: 'moon', x: -10, z: -125, orbitCenter: 'glacies', orbitRadius: 96, angularSpeed: 0.24, phase: 1.35, radius: 15, mu: 54000, hasAtmo: false }
+        ],
+        asteroids: []
+      },
+      {
+        id: 8,
+        name: 'Derin Uzay Sınavı',
+        shortName: 'Derin Uzay',
+        desc: 'Yıldız, halkalı buz devi ve parçalanmış asteroit kemerini aşarak kısıtlı yakıtla dar kenetlenme portuna kusursuz giriş yapın.',
+        fuelRate: 1.28,
+        start: { x: -365, z: 135, vx: 50, vz: 18 },
+        station: { x: 355, z: -125, dockRadius: 26 },
+        bodies: [
+          { id: 'rigel', name: 'Vespera', type: 'star', x: -150, z: -40, radius: 33, mu: 245000, hasAtmo: true, atmoColor: '251, 191, 36', starColor: '#fef08a' },
+          {
+            id: 'neptis', name: 'Thalassa', type: 'gas', x: 118, z: 32, radius: 48, mu: 330000,
+            hasAtmo: true, atmoColor: '56, 189, 248',
+            ring: { inner: 64, outer: 98, tilt: -0.4, color: '148, 210, 235' }
+          }
+        ],
+        asteroids: [
+          ...createAsteroidArc(-18, -5, 25, 65, -2.5, 0.8, 7, 8812, 8, 13),
+          ...createAsteroidArc(118, 32, 140, 165, -2.4, -1.35, 6, 3349, 7, 12)
+        ]
+      }
+    ];
+
+    /* =========================================================================
+       2. STORAGE MANAGER (localStorage persistence with safe fallback)
+       ========================================================================= */
+    class ProgressStore {
+      constructor() {
+        this.data = { completed: {}, muted: false, lastMission: 1 };
+        this.load();
+      }
+
+      load() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === 'object') {
+              this.data.completed = parsed.completed && typeof parsed.completed === 'object' ? parsed.completed : {};
+              this.data.muted = Boolean(parsed.muted);
+              this.data.lastMission = Number.isInteger(parsed.lastMission) ? parsed.lastMission : 1;
+            }
+          }
+        } catch (_err) {
+          // Safe fallback when storage is unavailable
+        }
+      }
+
+      save() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(this.data));
+        } catch (_err) {
+          // Ignore quota/sandbox errors
+        }
+      }
+
+      recordCompletion(missionId, score, stars, fuelPct) {
+        const prev = this.data.completed[missionId];
+        if (!prev) {
+          this.data.completed[missionId] = { score, stars, bestFuel: fuelPct };
+        } else {
+          this.data.completed[missionId] = {
+            score: Math.max(prev.score || 0, score),
+            stars: Math.max(prev.stars || 0, stars),
+            bestFuel: Math.max(prev.bestFuel || 0, fuelPct)
+          };
+        }
+        this.save();
+      }
+
+      getMissionRecord(missionId) {
+        return this.data.completed[missionId] || null;
+      }
+
+      getCompletedCount() {
+        return MISSIONS.filter(m => Boolean(this.data.completed[m.id])).length;
+      }
+
+      getTotalScore() {
+        return MISSIONS.reduce((sum, m) => sum + ((this.data.completed[m.id] && this.data.completed[m.id].score) || 0), 0);
+      }
+
+      setMuted(muted) {
+        this.data.muted = muted;
+        this.save();
+      }
+
+      setLastMission(missionId) {
+        this.data.lastMission = missionId;
+        this.save();
+      }
+    }
+
+    /* =========================================================================
+       3. WEB AUDIO SYNTHESIZER (Zero external sound files)
+       ========================================================================= */
+    class SpaceAudio {
+      constructor(muted) {
+        this.muted = muted;
+        this.ctx = null;
+        this.masterGain = null;
+        this.thrusterGain = null;
+        this.thrusterFilter = null;
+        this.lastSonarTime = 0;
+        this.initialized = false;
+      }
+
+      unlock() {
+        if (this.initialized) {
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+          return;
+        }
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return;
+          this.ctx = new AudioCtx();
+          this.masterGain = this.ctx.createGain();
+          this.masterGain.gain.value = this.muted ? 0 : 0.42;
+          this.masterGain.connect(this.ctx.destination);
+
+          // Continuous noise buffer for realistic thruster exhaust hiss
+          const bufferSize = this.ctx.sampleRate * 2;
+          const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+          const output = noiseBuffer.getChannelData(0);
+          for (let i = 0; i < bufferSize; i++) {
+            output[i] = Math.random() * 2 - 1;
+          }
+
+          const whiteNoise = this.ctx.createBufferSource();
+          whiteNoise.buffer = noiseBuffer;
+          whiteNoise.loop = true;
+
+          this.thrusterFilter = this.ctx.createBiquadFilter();
+          this.thrusterFilter.type = 'bandpass';
+          this.thrusterFilter.frequency.value = 260;
+          this.thrusterFilter.Q.value = 0.85;
+
+          this.thrusterGain = this.ctx.createGain();
+          this.thrusterGain.gain.value = 0;
+
+          whiteNoise.connect(this.thrusterFilter);
+          this.thrusterFilter.connect(this.thrusterGain);
+          this.thrusterGain.connect(this.masterGain);
+          whiteNoise.start(0);
+
+          this.initialized = true;
+        } catch (_err) {
+          this.initialized = false;
+        }
+      }
+
+      setMuted(muted) {
+        this.muted = muted;
+        if (this.masterGain && this.ctx) {
+          const now = this.ctx.currentTime;
+          this.masterGain.gain.cancelScheduledValues(now);
+          this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.42, now, 0.04);
+        }
+      }
+
+      setThrust(intensity, isBraking) {
+        if (!this.initialized || !this.thrusterGain || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const targetGain = this.muted ? 0 : Math.min(0.45, intensity * 0.34);
+        const targetFreq = isBraking ? 440 : 210 + intensity * 190;
+        this.thrusterGain.gain.setTargetAtTime(targetGain, now, 0.045);
+        this.thrusterFilter.frequency.setTargetAtTime(targetFreq, now, 0.05);
+      }
+
+      playTone(freq, duration, type, gainPeak, delay = 0) {
+        if (!this.initialized || this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime + delay;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(gainPeak, now + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start(now);
+        osc.stop(now + duration + 0.02);
+      }
+
+      playProximityPing(dist, isSafe) {
+        if (!this.initialized || this.muted || !this.ctx) return;
+        const interval = Math.max(0.28, Math.min(1.25, dist / 150));
+        const now = this.ctx.currentTime;
+        if (now - this.lastSonarTime < interval) return;
+        this.lastSonarTime = now;
+        const freq = isSafe ? 880 : 520;
+        this.playTone(freq, 0.14, isSafe ? 'sine' : 'triangle', isSafe ? 0.09 : 0.11);
+      }
+
+      playGravityAssist() {
+        this.playTone(523.25, 0.18, 'sine', 0.11, 0);
+        this.playTone(659.25, 0.2, 'sine', 0.1, 0.07);
+        this.playTone(783.99, 0.26, 'sine', 0.09, 0.14);
+      }
+
+      playDockSuccess() {
+        this.playTone(523.25, 0.28, 'triangle', 0.16, 0);
+        this.playTone(659.25, 0.3, 'triangle', 0.15, 0.1);
+        this.playTone(783.99, 0.36, 'sine', 0.16, 0.2);
+        this.playTone(1046.5, 0.55, 'sine', 0.18, 0.32);
+      }
+
+      playExplosion() {
+        if (!this.initialized || this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        // Low impact punch
+        const osc = this.ctx.createOscillator();
+        const og = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(120, now);
+        osc.frequency.exponentialRampToValueAtTime(28, now + 0.55);
+        og.gain.setValueAtTime(0.45, now);
+        og.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
+        osc.connect(og);
+        og.connect(this.masterGain);
+        osc.start(now);
+        osc.stop(now + 0.62);
+
+        // Filtered explosion noise burst
+        const len = Math.floor(this.ctx.sampleRate * 0.75);
+        const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.28));
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(900, now);
+        filter.frequency.exponentialRampToValueAtTime(140, now + 0.65);
+        const ng = this.ctx.createGain();
+        ng.gain.setValueAtTime(0.55, now);
+        ng.gain.exponentialRampToValueAtTime(0.001, now + 0.72);
+        src.connect(filter);
+        filter.connect(ng);
+        ng.connect(this.masterGain);
+        src.start(now);
+      }
+    }
+
+    /* =========================================================================
+       4. 3D PERSPECTIVE CAMERA & ASTROPHYSICS ENGINE
+       ========================================================================= */
+    class Camera3D {
+      constructor() {
+        this.yaw = 0.0;
+        this.pitch = 0.86;     // radians (~49 deg 3D tilt)
+        this.targetYaw = 0.0;
+        this.targetPitch = 0.86;
+        this.dist = 820;
+        this.targetDist = 820;
+        this.fov = 740;
+        this.shake = 0;
+        this.topView = false;
+      }
+
+      setTopView(isTop) {
+        this.topView = isTop;
+        this.targetPitch = isTop ? 1.48 : 0.86;
+        if (isTop) this.targetYaw = 0;
+      }
+
+      update(dt, autoOrbit) {
+        if (autoOrbit) {
+          this.targetYaw += dt * 0.08;
+        }
+        const ease = 1 - Math.exp(-dt * 8.5);
+        this.yaw += (this.targetYaw - this.yaw) * ease;
+        this.pitch += (this.targetPitch - this.pitch) * ease;
+        this.dist += (this.targetDist - this.dist) * ease;
+        if (this.shake > 0) {
+          this.shake = Math.max(0, this.shake - dt * 36);
+        }
+      }
+
+      getBasis() {
+        const cy = Math.cos(this.yaw), sy = Math.sin(this.yaw);
+        const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
+        return { cy, sy, cp, sp };
+      }
+
+      project(x, y, z, width, height) {
+        const { cy, sy, cp, sp } = this.getBasis();
+        const rx = x * cy - z * sy;
+        const rz = x * sy + z * cy;
+        const ry = y;
+
+        const camY = ry * cp - rz * sp;
+        const camZ = this.dist - ry * sp - rz * cp;
+        if (camZ < 20) return null;
+
+        const scale = (this.fov * Math.min(width, height * 1.38) / 860) / camZ;
+        const shakeX = this.shake > 0 ? (Math.random() - 0.5) * this.shake : 0;
+        const shakeY = this.shake > 0 ? (Math.random() - 0.5) * this.shake : 0;
+
+        return {
+          x: width * 0.5 + rx * scale + shakeX,
+          y: height * 0.5 - camY * scale + shakeY,
+          z: camZ,
+          scale
+        };
+      }
+
+      screenThrustToWorld(sx, sz) {
+        const cy = Math.cos(this.yaw), sy = Math.sin(this.yaw);
+        // Right = (cy, -sy), Up/Away = (-sy, -cy)
+        return {
+          x: sx * cy + sz * sy,
+          z: -sx * sy + sz * cy
+        };
+      }
+    }
+
+    class PhysicsEngine {
+      constructor() {
+        this.bodies = [];
+        this.bodyMap = new Map();
+      }
+
+      loadMissionBodies(defs) {
+        this.bodies = defs.map(d => ({
+          ...d,
+          baseX: d.x,
+          baseZ: d.z,
+          currX: d.x,
+          currZ: d.z
+        }));
+        this.bodyMap.clear();
+        for (const b of this.bodies) this.bodyMap.set(b.id, b);
+      }
+
+      getBodyPosition(body, t) {
+        if (!body.orbitCenter) {
+          return { x: body.baseX, z: body.baseZ };
+        }
+        const center = this.bodyMap.get(body.orbitCenter);
+        const angle = (body.phase || 0) + (body.angularSpeed || 0) * t;
+        return {
+          x: center.baseX + Math.cos(angle) * body.orbitRadius,
+          z: center.baseZ + Math.sin(angle) * body.orbitRadius
+        };
+      }
+
+      syncBodiesAt(t) {
+        for (const b of this.bodies) {
+          const p = this.getBodyPosition(b, t);
+          b.currX = p.x;
+          b.currZ = p.z;
+        }
+      }
+
+      computeAcceleration(x, z, t) {
+        let ax = 0;
+        let az = 0;
+        const eps2 = PHYSICS_CONFIG.SOFTENING * PHYSICS_CONFIG.SOFTENING;
+        for (let i = 0; i < this.bodies.length; i++) {
+          const b = this.bodies[i];
+          const p = this.getBodyPosition(b, t);
+          const dx = p.x - x;
+          const dz = p.z - z;
+          const r2 = dx * dx + dz * dz + eps2;
+          const invR = 1 / Math.sqrt(r2);
+          const acc = b.mu * invR * invR * invR;
+          ax += dx * acc;
+          az += dz * acc;
+        }
+        return { x: ax, z: az };
+      }
+
+      computePotentialDepth(x, z) {
+        let depth = 0;
+        for (let i = 0; i < this.bodies.length; i++) {
+          const b = this.bodies[i];
+          const dx = x - b.currX;
+          const dz = z - b.currZ;
+          const dist = Math.sqrt(dx * dx + dz * dz);
+          const well = (b.mu / (dist + b.radius * 0.78)) * 0.024;
+          depth += Math.min(115, well);
+        }
+        return -Math.min(135, depth);
+      }
+
+      rk4Step(x, z, vx, vz, dt, t, thrustX = 0, thrustZ = 0) {
+        const half = dt * 0.5;
+
+        const a1 = this.computeAcceleration(x, z, t);
+        const k1x = vx, k1z = vz;
+        const k1vx = a1.x + thrustX, k1vz = a1.z + thrustZ;
+
+        const a2 = this.computeAcceleration(x + k1x * half, z + k1z * half, t + half);
+        const k2x = vx + k1vx * half, k2z = vz + k1vz * half;
+        const k2vx = a2.x + thrustX, k2vz = a2.z + thrustZ;
+
+        const a3 = this.computeAcceleration(x + k2x * half, z + k2z * half, t + half);
+        const k3x = vx + k2vx * half, k3z = vz + k2vz * half;
+        const k3vx = a3.x + thrustX, k3vz = a3.z + thrustZ;
+
+        const a4 = this.computeAcceleration(x + k3x * dt, z + k3z * dt, t + dt);
+        const k4x = vx + k3vx * dt, k4z = vz + k3vz * dt;
+        const k4vx = a4.x + thrustX, k4vz = a4.z + thrustZ;
+
+        return {
+          x: x + (dt / 6) * (k1x + 2 * k2x + 2 * k3x + k4x),
+          z: z + (dt / 6) * (k1z + 2 * k2z + 2 * k3z + k4z),
+          vx: vx + (dt / 6) * (k1vx + 2 * k2vx + 2 * k3vx + k4vx),
+          vz: vz + (dt / 6) * (k1vz + 2 * k2vz + 2 * k3vz + k4vz)
+        };
+      }
+
+      predictTrajectory(startX, startZ, startVx, startVz, startTime, asteroids, station) {
+        const points = [{ x: startX, z: startZ, vx: startVx, vz: startVz }];
+        let x = startX, z = startZ, vx = startVx, vz = startVz;
+        let t = startTime;
+        let outcome = 'open'; // 'open' | 'impact' | 'dock'
+        let impactPoint = null;
+
+        for (let i = 0; i < PHYSICS_CONFIG.PREDICT_STEPS; i++) {
+          const next = this.rk4Step(x, z, vx, vz, PHYSICS_CONFIG.PREDICT_DT, t, 0, 0);
+          x = next.x; z = next.z; vx = next.vx; vz = next.vz;
+          t += PHYSICS_CONFIG.PREDICT_DT;
+          points.push({ x, z, vx, vz });
+
+          // Check body collision
+          for (let j = 0; j < this.bodies.length; j++) {
+            const b = this.bodies[j];
+            const bp = this.getBodyPosition(b, t);
+            const dx = x - bp.x, dz = z - bp.z;
+            if (dx * dx + dz * dz <= (b.radius + 5) * (b.radius + 5)) {
+              outcome = 'impact';
+              impactPoint = { x, z };
+              return { points, outcome, impactPoint };
+            }
+          }
+
+          // Check asteroid collision
+          for (let j = 0; j < asteroids.length; j++) {
+            const a = asteroids[j];
+            const dx = x - a.x, dz = z - a.z;
+            if (dx * dx + dz * dz <= (a.radius + 5) * (a.radius + 5)) {
+              outcome = 'impact';
+              impactPoint = { x, z };
+              return { points, outcome, impactPoint };
+            }
+          }
+
+          // Check station reach
+          const sdx = x - station.x, sdz = z - station.z;
+          if (sdx * sdx + sdz * sdz <= station.dockRadius * station.dockRadius) {
+            outcome = 'dock';
+            impactPoint = { x, z };
+            return { points, outcome, impactPoint };
+          }
+        }
+        return { points, outcome, impactPoint };
+      }
+    }
+
+    /* =========================================================================
+       5. PROCEDURAL 3D GEOMETRY HELPERS (Shuttle, Asteroids, Starfield)
+       ========================================================================= */
+    function buildAsteroidMesh(seed) {
+      let s = seed >>> 0;
+      const rand = () => {
+        s = (s * 1664525 + 1013904223) >>> 0;
+        return s / 4294967296;
+      };
+      // Octahedron base deformed into organic faceted rock
+      const phi = 1.618;
+      const rawVerts = [
+        [-1, phi, 0], [1, phi, 0], [-1, -phi, 0], [1, -phi, 0],
+        [0, -1, phi], [0, 1, phi], [0, -1, -phi], [0, 1, -phi],
+        [phi, 0, -1], [phi, 0, 1], [-phi, 0, -1], [-phi, 0, 1]
+      ];
+      const verts = rawVerts.map(([vx, vy, vz]) => {
+        const len = Math.sqrt(vx * vx + vy * vy + vz * vz);
+        const jitter = 0.72 + rand() * 0.42;
+        return { x: (vx / len) * jitter, y: (vy / len) * jitter, z: (vz / len) * jitter };
+      });
+      const faces = [
+        [0,11,5],[0,5,1],[0,1,7],[0,7,10],[0,10,11],
+        [1,5,9],[5,11,4],[11,10,2],[10,7,6],[7,1,8],
+        [3,9,4],[3,4,2],[3,2,6],[3,6,8],[3,8,9],
+        [4,9,5],[2,4,11],[6,2,10],[8,6,7],[9,8,1]
+      ];
+      return { verts, faces };
+    }
+
+    function createStarfield(count) {
+      const stars = [];
+      let s = 20261218;
+      const rand = () => {
+        s = (s * 1664525 + 1013904223) >>> 0;
+        return s / 4294967296;
+      };
+      for (let i = 0; i < count; i++) {
+        const theta = rand() * Math.PI * 2;
+        const phi = Math.acos(2 * rand() - 1);
+        const dist = 1400 + rand() * 900;
+        const tintRoll = rand();
+        let color = '226, 232, 240';
+        if (tintRoll < 0.18) color = '186, 230, 253';
+        else if (tintRoll < 0.30) color = '254, 240, 199';
+        stars.push({
+          x: Math.sin(phi) * Math.cos(theta) * dist,
+          y: Math.cos(phi) * dist * 0.85,
+          z: Math.sin(phi) * Math.sin(theta) * dist,
+          size: 0.7 + rand() * 1.9,
+          alpha: 0.35 + rand() * 0.6,
+          twinklePhase: rand() * Math.PI * 2,
+          twinkleSpeed: 0.7 + rand() * 2.1,
+          color
+        });
+      }
+      return stars;
+    }
+
+    /* =========================================================================
+       6. MAIN GAME & RENDER ENGINE
+       ========================================================================= */
+    class AstroOrbitGame {
+      constructor() {
+        this.canvas = document.getElementById('game-canvas');
+        this.ctx = this.canvas.getContext('2d', { alpha: false });
+
+        this.store = new ProgressStore();
+        this.audio = new SpaceAudio(this.store.data.muted);
+        this.camera = new Camera3D();
+        this.physics = new PhysicsEngine();
+        this.stars = createStarfield(280);
+
+        this.width = window.innerWidth;
+        this.height = window.innerHeight;
+        this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        this.state = 'BRIEFING'; // BRIEFING | PLAYING | SUCCESS | FAILED
+        this.selectedMissionIndex = Math.max(0, Math.min(MISSIONS.length - 1, this.store.data.lastMission - 1));
+        this.mission = MISSIONS[this.selectedMissionIndex];
+
+        this.simTime = 0;
+        this.accumulator = 0;
+        this.lastFrameTime = 0;
+        this.visualTime = 0;
+
+        this.shuttle = {
+          x: 0, z: 0, vx: 0, vz: 0,
+          heading: 0, bank: 0, fuel: 100,
+          prevSpeed: 0, assistCooldown: 0, assistCount: 0,
+          assistScore: 0
+        };
+        this.asteroids = [];
+        this.trail = [];
+        this.particles = [];
+        this.shockwaves = [];
+        this.prediction = { points: [], outcome: 'open', impactPoint: null };
+        this.predictTick = 0;
+
+        // Input state
+        this.keys = new Set();
+        this.touchDirs = new Set();
+        this.touchBraking = false;
+        this.dragging = false;
+        this.dragStart = { x: 0, y: 0, yaw: 0, pitch: 0 };
+        this.lastThrustVec = { x: 0, z: 0, active: false, braking: false };
+        this.toastTimer = 0;
+
+        // DOM references
+        this.dom = {
+          hudLayer: document.getElementById('hud-layer'),
+          hudMissionIndex: document.getElementById('hud-mission-index'),
+          hudMissionTitle: document.getElementById('hud-mission-title'),
+          hudScore: document.getElementById('hud-score'),
+          hudTotalScore: document.getElementById('hud-total-score'),
+          hudTime: document.getElementById('hud-time'),
+          hudSpeed: document.getElementById('hud-speed'),
+          hudSpeedState: document.getElementById('hud-speed-state'),
+          hudDistance: document.getElementById('hud-distance'),
+          hudGravity: document.getElementById('hud-gravity'),
+          hudFuel: document.getElementById('hud-fuel'),
+          hudFuelBar: document.getElementById('hud-fuel-bar'),
+          hudDockState: document.getElementById('hud-dock-state'),
+          toast: document.getElementById('toast-banner'),
+          cameraLabel: document.getElementById('camera-label'),
+          btnCamera: document.getElementById('btn-camera'),
+          btnSound: document.getElementById('btn-sound'),
+          iconSoundOn: document.getElementById('icon-sound-on'),
+          iconSoundOff: document.getElementById('icon-sound-off'),
+          btnReset: document.getElementById('btn-reset'),
+          btnMenu: document.getElementById('btn-menu'),
+          briefingOverlay: document.getElementById('briefing-overlay'),
+          missionGrid: document.getElementById('mission-grid'),
+          progressSummary: document.getElementById('progress-summary'),
+          briefingMissionName: document.getElementById('briefing-mission-name'),
+          briefingMissionDesc: document.getElementById('briefing-mission-desc'),
+          briefingTotalScore: document.getElementById('briefing-total-score'),
+          btnLaunch: document.getElementById('btn-launch'),
+          resultOverlay: document.getElementById('result-overlay'),
+          resultKicker: document.getElementById('result-kicker'),
+          resultStars: document.getElementById('result-stars'),
+          resultTitle: document.getElementById('result-title'),
+          resultDesc: document.getElementById('result-desc'),
+          resSpeed: document.getElementById('res-speed'),
+          resFuel: document.getElementById('res-fuel'),
+          resScore: document.getElementById('res-score'),
+          resBonus: document.getElementById('res-bonus'),
+          btnNext: document.getElementById('btn-next'),
+          btnRetry: document.getElementById('btn-retry'),
+          btnResultMenu: document.getElementById('btn-result-menu'),
+          touchControls: document.getElementById('touch-controls'),
+          touchBrake: document.getElementById('touch-brake')
+        };
+
+        this.bindEvents();
+        this.resize();
+        this.updateSoundUI();
+        this.loadMission(this.selectedMissionIndex, false);
+        this.renderMissionGrid();
+        this.lastFrameTime = performance.now();
+        requestAnimationFrame(this.loop.bind(this));
+      }
+
+      /* -------------------- Setup & Mission Management -------------------- */
+      resize() {
+        this.width = window.innerWidth;
+        this.height = window.innerHeight;
+        this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+        this.canvas.width = Math.floor(this.width * this.dpr);
+        this.canvas.height = Math.floor(this.height * this.dpr);
+        this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+
+        // Adaptive framing distance so narrow viewports still see the orbital system
+        const aspect = this.width / Math.max(1, this.height);
+        this.camera.targetDist = aspect < 1.0 ? 1120 : aspect < 1.3 ? 940 : 810;
+        if (this.simTime === 0) this.camera.dist = this.camera.targetDist;
+      }
+
+      loadMission(index, startPlaying) {
+        this.selectedMissionIndex = Math.max(0, Math.min(MISSIONS.length - 1, index));
+        this.mission = MISSIONS[this.selectedMissionIndex];
+        this.store.setLastMission(this.mission.id);
+
+        this.physics.loadMissionBodies(this.mission.bodies);
+        this.simTime = 0;
+        this.accumulator = 0;
+        this.physics.syncBodiesAt(0);
+
+        const s = this.mission.start;
+        this.shuttle = {
+          x: s.x, z: s.z, vx: s.vx, vz: s.vz,
+          heading: Math.atan2(s.vz, s.vx),
+          bank: 0,
+          fuel: 100,
+          prevSpeed: Math.hypot(s.vx, s.vz),
+          assistCooldown: 1.5,
+          assistCount: 0,
+          assistScore: 0
+        };
+
+        this.asteroids = this.mission.asteroids.map(a => ({
+          ...a,
+          mesh: buildAsteroidMesh(a.seed)
+        }));
+
+        this.trail = [{ x: s.x, z: s.z }];
+        this.particles = [];
+        this.shockwaves = [];
+        this.lastThrustVec = { x: 0, z: 0, active: false, braking: false };
+        this.prediction = this.physics.predictTrajectory(
+          s.x, s.z, s.vx, s.vz, 0, this.asteroids, this.mission.station
+        );
+
+        this.dom.hudMissionIndex.textContent = `Görev ${this.mission.id} / ${MISSIONS.length}`;
+        this.dom.hudMissionTitle.textContent = this.mission.name;
+        this.dom.hudTotalScore.textContent = this.store.getTotalScore().toLocaleString('tr-TR');
+        this.dom.briefingMissionName.textContent = `${this.mission.id}. ${this.mission.name}`;
+        this.dom.briefingMissionDesc.textContent = this.mission.desc;
+
+        this.audio.setThrust(0, false);
+
+        if (startPlaying) {
+          this.state = 'PLAYING';
+          this.camera.targetYaw = 0;
+          this.camera.targetPitch = this.camera.topView ? 1.48 : 0.86;
+          this.dom.briefingOverlay.classList.add('hidden');
+          this.dom.resultOverlay.classList.add('hidden');
+          this.dom.hudLayer.classList.remove('hidden');
+        } else {
+          this.state = 'BRIEFING';
+          this.dom.briefingOverlay.classList.remove('hidden');
+          this.dom.resultOverlay.classList.add('hidden');
+          this.dom.hudLayer.classList.add('hidden');
+        }
+        this.updateHUD();
+      }
+
+      renderMissionGrid() {
+        const grid = this.dom.missionGrid;
+        grid.innerHTML = '';
+        MISSIONS.forEach((m, idx) => {
+          const rec = this.store.getMissionRecord(m.id);
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'mission-tile' + (idx === this.selectedMissionIndex ? ' selected' : '');
+
+          const top = document.createElement('div');
+          top.className = 'mission-tile-top';
+          const num = document.createElement('span');
+          num.className = 'tile-num';
+          num.textContent = `0${m.id}`;
+          const stars = document.createElement('span');
+          const earned = rec ? rec.stars : 0;
+          stars.className = 'tile-stars' + (earned === 0 ? ' empty' : '');
+          stars.textContent = '★'.repeat(earned) + '☆'.repeat(3 - earned);
+          top.appendChild(num);
+          top.appendChild(stars);
+
+          const name = document.createElement('div');
+          name.className = 'tile-name';
+          name.textContent = m.shortName;
+
+          const best = document.createElement('div');
+          best.className = 'tile-best';
+          best.textContent = rec ? `En iyi: %${Math.round(rec.bestFuel)} yakıt` : 'Bekliyor';
+
+          btn.appendChild(top);
+          btn.appendChild(name);
+          btn.appendChild(best);
+          btn.addEventListener('click', () => {
+            this.audio.unlock();
+            this.audio.playTone(580, 0.08, 'sine', 0.08);
+            this.loadMission(idx, false);
+            this.renderMissionGrid();
+          });
+          grid.appendChild(btn);
+        });
+        this.dom.progressSummary.textContent = `${this.store.getCompletedCount()} / ${MISSIONS.length} Tamamlandı`;
+        this.dom.briefingTotalScore.textContent = `En Yüksek Toplam: ${this.store.getTotalScore().toLocaleString('tr-TR')}`;
+      }
+
+      /* -------------------- Events & Controls -------------------- */
+      bindEvents() {
+        window.addEventListener('resize', () => this.resize());
+
+        window.addEventListener('keydown', (e) => {
+          if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+            e.preventDefault();
+          }
+          this.audio.unlock();
+          this.keys.add(e.code);
+
+          if (e.code === 'KeyR' && this.state !== 'BRIEFING') {
+            this.loadMission(this.selectedMissionIndex, true);
+          } else if (e.code === 'KeyM') {
+            this.toggleSound();
+          } else if (e.code === 'KeyC') {
+            this.toggleCamera();
+          } else if (e.code === 'KeyP' || e.code === 'Escape') {
+            if (this.state === 'PLAYING') {
+              this.loadMission(this.selectedMissionIndex, false);
+              this.renderMissionGrid();
+            } else if (this.state === 'BRIEFING') {
+              this.loadMission(this.selectedMissionIndex, true);
+            }
+          } else if (e.code === 'Enter' && this.state === 'BRIEFING') {
+            this.loadMission(this.selectedMissionIndex, true);
+          }
+        });
+
+        window.addEventListener('keyup', (e) => {
+          this.keys.delete(e.code);
+        });
+
+        window.addEventListener('blur', () => {
+          this.keys.clear();
+          this.touchDirs.clear();
+          this.touchBraking = false;
+        });
+
+        // Camera drag orbit & wheel zoom
+        this.canvas.addEventListener('pointerdown', (e) => {
+          this.audio.unlock();
+          if (e.button !== 0 && e.button !== 2) return;
+          this.dragging = true;
+          this.dragStart = { x: e.clientX, y: e.clientY, yaw: this.camera.targetYaw, pitch: this.camera.targetPitch };
+          try { this.canvas.setPointerCapture(e.pointerId); } catch (_e) {}
+        });
+
+        this.canvas.addEventListener('pointermove', (e) => {
+          if (!this.dragging || this.state === 'BRIEFING') return;
+          const dx = e.clientX - this.dragStart.x;
+          const dy = e.clientY - this.dragStart.y;
+          this.camera.targetYaw = this.dragStart.yaw + dx * 0.006;
+          this.camera.targetPitch = Math.max(0.32, Math.min(1.5, this.dragStart.pitch + dy * 0.005));
+          this.camera.topView = this.camera.targetPitch > 1.32;
+          this.dom.cameraLabel.textContent = this.camera.topView ? 'Üst Görünüm' : '3D Eğim';
+        });
+
+        const endDrag = () => { this.dragging = false; };
+        this.canvas.addEventListener('pointerup', endDrag);
+        this.canvas.addEventListener('pointercancel', endDrag);
+
+        this.canvas.addEventListener('wheel', (e) => {
+          e.preventDefault();
+          this.camera.targetDist = Math.max(460, Math.min(1380, this.camera.targetDist + e.deltaY * 0.65));
+        }, { passive: false });
+
+        this.canvas.addEventListener('dblclick', () => this.toggleCamera());
+
+        // HUD buttons
+        this.dom.btnCamera.addEventListener('click', () => { this.audio.unlock(); this.toggleCamera(); });
+        this.dom.btnSound.addEventListener('click', () => { this.audio.unlock(); this.toggleSound(); });
+        this.dom.btnReset.addEventListener('click', () => { this.audio.unlock(); this.loadMission(this.selectedMissionIndex, true); });
+        this.dom.btnMenu.addEventListener('click', () => {
+          this.audio.unlock();
+          this.loadMission(this.selectedMissionIndex, false);
+          this.renderMissionGrid();
+        });
+
+        // Briefing & result buttons
+        this.dom.btnLaunch.addEventListener('click', () => {
+          this.audio.unlock();
+          this.audio.playTone(620, 0.12, 'sine', 0.1);
+          this.loadMission(this.selectedMissionIndex, true);
+        });
+        this.dom.btnNext.addEventListener('click', () => {
+          this.audio.unlock();
+          const nextIdx = (this.selectedMissionIndex + 1) % MISSIONS.length;
+          this.loadMission(nextIdx, true);
+        });
+        this.dom.btnRetry.addEventListener('click', () => {
+          this.audio.unlock();
+          this.loadMission(this.selectedMissionIndex, true);
+        });
+        this.dom.btnResultMenu.addEventListener('click', () => {
+          this.audio.unlock();
+          this.loadMission(this.selectedMissionIndex, false);
+          this.renderMissionGrid();
+        });
+
+        // Touch controls
+        this.dom.touchControls.querySelectorAll('.touch-btn').forEach(btn => {
+          const dir = btn.dataset.dir;
+          const activate = (ev) => {
+            ev.preventDefault();
+            this.audio.unlock();
+            this.touchDirs.add(dir);
+            btn.classList.add('active');
+          };
+          const deactivate = (ev) => {
+            ev.preventDefault();
+            this.touchDirs.delete(dir);
+            btn.classList.remove('active');
+          };
+          btn.addEventListener('pointerdown', activate);
+          btn.addEventListener('pointerup', deactivate);
+          btn.addEventListener('pointercancel', deactivate);
+          btn.addEventListener('pointerleave', deactivate);
+        });
+
+        const brakeDown = (ev) => {
+          ev.preventDefault();
+          this.audio.unlock();
+          this.touchBraking = true;
+          this.dom.touchBrake.classList.add('active');
+        };
+        const brakeUp = (ev) => {
+          ev.preventDefault();
+          this.touchBraking = false;
+          this.dom.touchBrake.classList.remove('active');
+        };
+        this.dom.touchBrake.addEventListener('pointerdown', brakeDown);
+        this.dom.touchBrake.addEventListener('pointerup', brakeUp);
+        this.dom.touchBrake.addEventListener('pointercancel', brakeUp);
+        this.dom.touchBrake.addEventListener('pointerleave', brakeUp);
+      }
+
+      toggleSound() {
+        const nextMuted = !this.store.data.muted;
+        this.store.setMuted(nextMuted);
+        this.audio.setMuted(nextMuted);
+        this.updateSoundUI();
+      }
+
+      updateSoundUI() {
+        const muted = this.store.data.muted;
+        this.dom.btnSound.setAttribute('aria-pressed', String(muted));
+        this.dom.iconSoundOn.style.display = muted ? 'none' : 'block';
+        this.dom.iconSoundOff.style.display = muted ? 'block' : 'none';
+      }
+
+      toggleCamera() {
+        this.camera.setTopView(!this.camera.topView);
+        this.dom.cameraLabel.textContent = this.camera.topView ? 'Üst Görünüm' : '3D Eğim';
+      }
+
+      showToast(message) {
+        this.dom.toast.textContent = message;
+        this.dom.toast.classList.add('visible');
+        this.toastTimer = 2.1;
+      }
+
+      /* -------------------- Simulation Update -------------------- */
+      getThrustCommand() {
+        if (this.state !== 'PLAYING' || this.shuttle.fuel <= 0) {
+          return { x: 0, z: 0, active: false, braking: false };
+        }
+
+        // Retrograde auto-brake on Space
+        if (this.keys.has('Space') || this.touchBraking) {
+          const speed = Math.hypot(this.shuttle.vx, this.shuttle.vz);
+          if (speed > 0.6) {
+            return {
+              x: -this.shuttle.vx / speed,
+              z: -this.shuttle.vz / speed,
+              active: true,
+              braking: true
+            };
+          }
+          return { x: 0, z: 0, active: false, braking: false };
+        }
+
+        let sx = 0, sz = 0;
+        if (this.keys.has('KeyA') || this.keys.has('ArrowLeft') || this.touchDirs.has('left')) sx -= 1;
+        if (this.keys.has('KeyD') || this.keys.has('ArrowRight') || this.touchDirs.has('right')) sx += 1;
+        if (this.keys.has('KeyW') || this.keys.has('ArrowUp') || this.touchDirs.has('up')) sz += 1;
+        if (this.keys.has('KeyS') || this.keys.has('ArrowDown') || this.touchDirs.has('down')) sz -= 1;
+
+        if (sx === 0 && sz === 0) return { x: 0, z: 0, active: false, braking: false };
+        const mag = Math.hypot(sx, sz);
+        sx /= mag; sz /= mag;
+        const worldDir = this.camera.screenThrustToWorld(sx, sz);
+        return { x: worldDir.x, z: worldDir.z, active: true, braking: false };
+      }
+
+      stepPhysics(dt) {
+        const cmd = this.getThrustCommand();
+        this.lastThrustVec = cmd;
+
+        let thrustAx = 0, thrustAz = 0;
+        if (cmd.active && this.shuttle.fuel > 0) {
+          const fuelCost = PHYSICS_CONFIG.BASE_FUEL_BURN * this.mission.fuelRate * dt;
+          const actualFraction = Math.min(1, this.shuttle.fuel / Math.max(0.0001, fuelCost));
+          this.shuttle.fuel = Math.max(0, this.shuttle.fuel - fuelCost);
+          thrustAx = cmd.x * PHYSICS_CONFIG.THRUST_ACCEL * actualFraction;
+          thrustAz = cmd.z * PHYSICS_CONFIG.THRUST_ACCEL * actualFraction;
+          this.audio.setThrust(actualFraction, cmd.braking);
+        } else {
+          this.audio.setThrust(0, false);
+        }
+
+        const next = this.physics.rk4Step(
+          this.shuttle.x, this.shuttle.z,
+          this.shuttle.vx, this.shuttle.vz,
+          dt, this.simTime, thrustAx, thrustAz
+        );
+
+        this.simTime += dt;
+        this.physics.syncBodiesAt(this.simTime);
+
+        this.shuttle.x = next.x;
+        this.shuttle.z = next.z;
+        this.shuttle.vx = next.vx;
+        this.shuttle.vz = next.vz;
+
+        // Smooth shuttle attitude alignment
+        const speed = Math.hypot(next.vx, next.vz);
+        const targetHeading = cmd.active ? Math.atan2(cmd.z, cmd.x) : (speed > 2 ? Math.atan2(next.vz, next.vx) : this.shuttle.heading);
+        let diff = targetHeading - this.shuttle.heading;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        this.shuttle.heading += diff * (1 - Math.exp(-dt * 12));
+        this.shuttle.bank += (Math.max(-0.45, Math.min(0.45, diff * 0.9)) - this.shuttle.bank) * (1 - Math.exp(-dt * 8));
+
+        // Gravity assist detection (free speed boost while coasting close to a body)
+        if (this.shuttle.assistCooldown > 0) this.shuttle.assistCooldown -= dt;
+        if (!cmd.active && this.shuttle.assistCooldown <= 0) {
+          const dSpeed = speed - this.shuttle.prevSpeed;
+          const acc = this.physics.computeAcceleration(this.shuttle.x, this.shuttle.z, this.simTime);
+          const accMag = Math.hypot(acc.x, acc.z);
+          if (dSpeed > 0.16 && accMag > 14 && speed > 44) {
+            this.shuttle.assistCount += 1;
+            this.shuttle.assistScore += 150;
+            this.shuttle.assistCooldown = 3.5;
+            this.audio.playGravityAssist();
+            this.showToast('Yerçekimi Sapanı Bonusu +150');
+          }
+        }
+        this.shuttle.prevSpeed = speed;
+
+        // Emit plasma exhaust particles
+        if (cmd.active && Math.random() < 0.85) {
+          const exhaustX = this.shuttle.x - Math.cos(this.shuttle.heading) * 11;
+          const exhaustZ = this.shuttle.z - Math.sin(this.shuttle.heading) * 11;
+          for (let i = 0; i < 2; i++) {
+            const spread = (Math.random() - 0.5) * 26;
+            const pSpeed = 95 + Math.random() * 80;
+            this.particles.push({
+              x: exhaustX + (Math.random() - 0.5) * 2,
+              y: (Math.random() - 0.5) * 2,
+              z: exhaustZ + (Math.random() - 0.5) * 2,
+              vx: -cmd.x * pSpeed + Math.sin(this.shuttle.heading) * spread,
+              vy: (Math.random() - 0.5) * 14,
+              vz: -cmd.z * pSpeed - Math.cos(this.shuttle.heading) * spread,
+              life: 0.25 + Math.random() * 0.24,
+              maxLife: 0.48,
+              size: cmd.braking ? 3.2 : 3.8,
+              color: cmd.braking ? '251, 191, 36' : (Math.random() < 0.45 ? '224, 242, 254' : '34, 211, 238')
+            });
+          }
+        }
+
+        // Check collisions with planets/stars
+        for (const b of this.physics.bodies) {
+          const dx = this.shuttle.x - b.currX;
+          const dz = this.shuttle.z - b.currZ;
+          if (Math.hypot(dx, dz) <= b.radius + 5.5) {
+            this.triggerFailure(`${b.name} ${b.type === 'star' ? 'yıldızına' : 'yüzeyine'} çarpışma gerçekleşti.`);
+            return;
+          }
+        }
+
+        // Check collisions with asteroids
+        for (const a of this.asteroids) {
+          const dx = this.shuttle.x - a.x;
+          const dz = this.shuttle.z - a.z;
+          if (Math.hypot(dx, dz) <= a.radius + 5.5) {
+            this.triggerFailure('Asteroit kuşağındaki kaya parçasıyla çarpışma gerçekleşti.');
+            return;
+          }
+        }
+
+        // Check docking ring entry
+        const st = this.mission.station;
+        const distToStation = Math.hypot(this.shuttle.x - st.x, this.shuttle.z - st.z);
+        const displaySpeed = speed * PHYSICS_CONFIG.DISPLAY_SPEED_SCALE;
+
+        if (distToStation < 165) {
+          this.audio.playProximityPing(distToStation, displaySpeed < PHYSICS_CONFIG.SAFE_DOCK_MS);
+        }
+
+        if (distToStation <= st.dockRadius) {
+          if (displaySpeed < PHYSICS_CONFIG.SAFE_DOCK_MS) {
+            this.triggerSuccess(displaySpeed);
+          } else {
+            this.triggerFailure(`Kenetlenme hızı güvenli sınırın üzerindeydi (${displaySpeed.toFixed(1)} m/s). Sınır: < 15.0 m/s.`);
+          }
+          return;
+        }
+
+        // Out of sector boundary
+        if (Math.abs(this.shuttle.x) > PHYSICS_CONFIG.WORLD_BOUND_X || Math.abs(this.shuttle.z) > PHYSICS_CONFIG.WORLD_BOUND_Z) {
+          this.triggerFailure('Uzay aracı güvenli görev sektörünün dışına sürüklendi.');
+          return;
+        }
+
+        // Out of fuel with negligible velocity far from station
+        if (this.shuttle.fuel <= 0 && distToStation > st.dockRadius + 40 && this.prediction.outcome !== 'dock') {
+          // Allow player to keep drifting if actually heading toward docking!
+          // Trigger out-of-fuel fail if drifting very slowly or exiting soon
+          if (speed < 4) {
+            this.triggerFailure('Yakıt tükendi ve istasyona ulaşmak için yeterli hız kalmadı.');
+            return;
+          }
+        }
+      }
+
+      spawnExplosion(x, z, colorStr) {
+        this.shockwaves.push({ x, z, radius: 4, maxRadius: 86, life: 0.7, maxLife: 0.7, color: colorStr });
+        for (let i = 0; i < 46; i++) {
+          const angle = Math.random() * Math.PI * 2;
+          const elev = (Math.random() - 0.5) * 1.4;
+          const spd = 25 + Math.random() * 145;
+          this.particles.push({
+            x, y: 0, z,
+            vx: Math.cos(angle) * Math.cos(elev) * spd,
+            vy: Math.sin(elev) * spd,
+            vz: Math.sin(angle) * Math.cos(elev) * spd,
+            life: 0.65 + Math.random() * 0.75,
+            maxLife: 1.4,
+            size: 2.2 + Math.random() * 4.5,
+            color: i % 3 === 0 ? '254, 240, 138' : (i % 2 === 0 ? colorStr : '249, 115, 22')
+          });
+        }
+      }
+
+      triggerFailure(reason) {
+        this.state = 'FAILED';
+        this.audio.setThrust(0, false);
+        this.audio.playExplosion();
+        this.camera.shake = 18;
+        this.spawnExplosion(this.shuttle.x, this.shuttle.z, '244, 63, 94');
+
+        const displaySpeed = Math.hypot(this.shuttle.vx, this.shuttle.vz) * PHYSICS_CONFIG.DISPLAY_SPEED_SCALE;
+        this.dom.resultKicker.textContent = `Görev ${this.mission.id} Başarısız`;
+        this.dom.resultStars.innerHTML = '<span class="dim">★★★</span>';
+        this.dom.resultTitle.textContent = 'Görev Kaybedildi';
+        this.dom.resultTitle.className = 'card-title status-accent-rose';
+        this.dom.resultDesc.textContent = reason;
+        this.dom.resSpeed.textContent = `${displaySpeed.toFixed(1)} m/s`;
+        this.dom.resFuel.textContent = `%${Math.round(this.shuttle.fuel)}`;
+        this.dom.resScore.textContent = '0';
+        this.dom.resBonus.textContent = 'Tekrar denemek için R tuşuna basın';
+        this.dom.btnNext.style.display = 'none';
+        this.dom.resultOverlay.classList.remove('hidden');
+      }
+
+      triggerSuccess(dockSpeed) {
+        this.state = 'SUCCESS';
+        this.audio.setThrust(0, false);
+        this.audio.playDockSuccess();
+        this.shockwaves.push({
+          x: this.mission.station.x,
+          z: this.mission.station.z,
+          radius: this.mission.station.dockRadius * 0.5,
+          maxRadius: this.mission.station.dockRadius * 2.7,
+          life: 0.9,
+          maxLife: 0.9,
+          color: '16, 185, 129'
+        });
+        for (let i = 0; i < 36; i++) {
+          const a = (i / 36) * Math.PI * 2;
+          const spd = 40 + Math.random() * 65;
+          this.particles.push({
+            x: this.mission.station.x, y: 0, z: this.mission.station.z,
+            vx: Math.cos(a) * spd, vy: (Math.random() - 0.5) * 35, vz: Math.sin(a) * spd,
+            life: 0.7 + Math.random() * 0.5, maxLife: 1.2, size: 3.2,
+            color: i % 2 === 0 ? '16, 185, 129' : '167, 243, 208'
+          });
+        }
+
+        const fuelPct = Math.round(this.shuttle.fuel);
+        const stars = fuelPct >= 58 ? 3 : (fuelPct >= 30 ? 2 : 1);
+        const precisionBonus = Math.round((PHYSICS_CONFIG.SAFE_DOCK_MS - dockSpeed) * 28);
+        const missionScore = Math.max(250, 500 + fuelPct * 12 + precisionBonus + this.shuttle.assistScore);
+
+        this.store.recordCompletion(this.mission.id, missionScore, stars, fuelPct);
+        this.dom.hudTotalScore.textContent = this.store.getTotalScore().toLocaleString('tr-TR');
+
+        this.dom.resultKicker.textContent = `Görev ${this.mission.id} Tamamlandı`;
+        this.dom.resultStars.innerHTML = '★'.repeat(stars) + `<span class="dim">${'★'.repeat(3 - stars)}</span>`;
+        this.dom.resultTitle.textContent = 'Kenetlenme Başarılı';
+        this.dom.resultTitle.className = 'card-title status-accent-emerald';
+        this.dom.resultDesc.textContent = `${this.mission.name} görevi güvenli hız sınırında başarıyla tamamlandı. Yakıt tasarrufu ve hassasiyet puanınız kaydedildi.`;
+        this.dom.resSpeed.textContent = `${dockSpeed.toFixed(1)} m/s`;
+        this.dom.resFuel.textContent = `%${fuelPct}`;
+        this.dom.resScore.textContent = missionScore.toLocaleString('tr-TR');
+        this.dom.resBonus.textContent = this.shuttle.assistCount > 0
+          ? `Sapan Bonusu: +${this.shuttle.assistScore} · Hassasiyet: +${precisionBonus}`
+          : `Hassasiyet Bonusu: +${precisionBonus}`;
+
+        this.dom.btnNext.style.display = 'inline-flex';
+        this.dom.btnNext.textContent = this.selectedMissionIndex === MISSIONS.length - 1
+          ? 'Seferi Yeniden Başlat'
+          : 'Sonraki Görev (Next Mission)';
+        this.dom.resultOverlay.classList.remove('hidden');
+      }
+
+      updateHUD() {
+        const speed = Math.hypot(this.shuttle.vx, this.shuttle.vz);
+        const displaySpeed = speed * PHYSICS_CONFIG.DISPLAY_SPEED_SCALE;
+        const st = this.mission.station;
+        const dist = Math.hypot(this.shuttle.x - st.x, this.shuttle.z - st.z);
+        const acc = this.physics.computeAcceleration(this.shuttle.x, this.shuttle.z, this.simTime);
+        const gDisplay = Math.hypot(acc.x, acc.z) * PHYSICS_CONFIG.DISPLAY_SPEED_SCALE;
+        const isSafe = displaySpeed < PHYSICS_CONFIG.SAFE_DOCK_MS;
+        const fuelVal = Math.max(0, Math.round(this.shuttle.fuel));
+        const liveScore = Math.round(fuelVal * 12 + this.shuttle.assistScore);
+
+        this.dom.hudSpeed.textContent = displaySpeed.toFixed(1);
+        this.dom.hudSpeed.className = 'metric-value ' + (isSafe ? 'safe' : 'warn');
+        this.dom.hudSpeedState.textContent = isSafe ? 'Güvenli < 15' : 'Hız Yüksek';
+        this.dom.hudSpeedState.className = 'metric-sub ' + (isSafe ? 'safe' : 'warn');
+
+        this.dom.hudDistance.textContent = Math.max(0, Math.round(dist - st.dockRadius * 0.6));
+        this.dom.hudGravity.textContent = `g: ${gDisplay.toFixed(1)} m/s²`;
+
+        this.dom.hudFuel.textContent = fuelVal;
+        this.dom.hudFuel.className = 'metric-value ' + (fuelVal <= 15 ? 'danger' : (fuelVal <= 35 ? 'warn' : ''));
+        this.dom.hudFuelBar.style.width = `${Math.max(0, Math.min(100, this.shuttle.fuel))}%`;
+        this.dom.hudFuelBar.style.backgroundColor = fuelVal <= 15 ? '#f43f5e' : (fuelVal <= 35 ? '#f59e0b' : '#22d3ee');
+
+        this.dom.hudScore.textContent = liveScore.toLocaleString('tr-TR');
+        this.dom.hudTime.textContent = `${this.simTime.toFixed(1)} s`;
+
+        if (this.shuttle.fuel <= 0) {
+          this.dom.hudDockState.textContent = 'Yakıt Tükendi · Sürükleniyor';
+          this.dom.hudDockState.className = 'dock-state-label warn';
+        } else if (isSafe) {
+          this.dom.hudDockState.textContent = 'Kenetlenme: Hız Uygun';
+          this.dom.hudDockState.className = 'dock-state-label safe';
+        } else {
+          this.dom.hudDockState.textContent = 'Uyarı: Hızı Düşür (< 15 m/s)';
+          this.dom.hudDockState.className = 'dock-state-label warn';
+        }
+      }
+
+      /* -------------------- 3D Rendering Pipeline -------------------- */
+      renderBackground() {
+        const ctx = this.ctx;
+        const w = this.width, h = this.height;
+
+        const grad = ctx.createRadialGradient(w * 0.5, h * 0.42, 40, w * 0.5, h * 0.5, Math.max(w, h) * 0.78);
+        grad.addColorStop(0, '#0b1326');
+        grad.addColorStop(0.55, '#070c18');
+        grad.addColorStop(1, '#03050b');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, h);
+
+        // Subtle nebula wash
+        const neb1 = ctx.createRadialGradient(w * 0.22, h * 0.3, 10, w * 0.22, h * 0.3, w * 0.34);
+        neb1.addColorStop(0, 'rgba(34, 211, 238, 0.055)');
+        neb1.addColorStop(1, 'rgba(34, 211, 238, 0)');
+        ctx.fillStyle = neb1;
+        ctx.fillRect(0, 0, w, h);
+
+        const neb2 = ctx.createRadialGradient(w * 0.8, h * 0.68, 10, w * 0.8, h * 0.68, w * 0.32);
+        neb2.addColorStop(0, 'rgba(245, 158, 11, 0.045)');
+        neb2.addColorStop(1, 'rgba(245, 158, 11, 0)');
+        ctx.fillStyle = neb2;
+        ctx.fillRect(0, 0, w, h);
+
+        // 3D Starfield parallax
+        for (let i = 0; i < this.stars.length; i++) {
+          const st = this.stars[i];
+          const p = this.camera.project(st.x, st.y, st.z, w, h);
+          if (!p || p.x < -10 || p.x > w + 10 || p.y < -10 || p.y > h + 10) continue;
+          const twinkle = 0.78 + 0.22 * Math.sin(this.visualTime * st.twinkleSpeed + st.twinklePhase);
+          ctx.fillStyle = `rgba(${st.color}, ${(st.alpha * twinkle).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, st.size, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      renderGravityGrid() {
+        const ctx = this.ctx;
+        const w = this.width, h = this.height;
+        const minX = -460, maxX = 460, minZ = -300, maxZ = 300;
+        const stepX = 40, stepZ = 40;
+        const cols = Math.floor((maxX - minX) / stepX) + 1;
+        const rows = Math.floor((maxZ - minZ) / stepZ) + 1;
+
+        const pts = new Array(rows);
+        for (let r = 0; r < rows; r++) {
+          pts[r] = new Array(cols);
+          const z = minZ + r * stepZ;
+          for (let c = 0; c < cols; c++) {
+            const x = minX + c * stepX;
+            const y = this.physics.computePotentialDepth(x, z);
+            const p = this.camera.project(x, y, z, w, h);
+            pts[r][c] = { p, depth: -y };
+          }
+        }
+
+        ctx.lineWidth = 1;
+
+        // Horizontal grid lines
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols - 1; c++) {
+            const a = pts[r][c];
+            const b = pts[r][c + 1];
+            if (!a.p || !b.p) continue;
+            const d = Math.max(a.depth, b.depth);
+            const intensity = Math.min(1, d / 95);
+            const alpha = 0.09 + intensity * 0.24;
+            ctx.strokeStyle = intensity > 0.35
+              ? `rgba(56, 189, 248, ${alpha.toFixed(3)})`
+              : `rgba(100, 116, 139, ${alpha.toFixed(3)})`;
+            ctx.beginPath();
+            ctx.moveTo(a.p.x, a.p.y);
+            ctx.lineTo(b.p.x, b.p.y);
+            ctx.stroke();
+          }
+        }
+
+        // Longitudinal grid lines
+        for (let c = 0; c < cols; c++) {
+          for (let r = 0; r < rows - 1; r++) {
+            const a = pts[r][c];
+            const b = pts[r + 1][c];
+            if (!a.p || !b.p) continue;
+            const d = Math.max(a.depth, b.depth);
+            const intensity = Math.min(1, d / 95);
+            const alpha = 0.09 + intensity * 0.24;
+            ctx.strokeStyle = intensity > 0.35
+              ? `rgba(56, 189, 248, ${alpha.toFixed(3)})`
+              : `rgba(100, 116, 139, ${alpha.toFixed(3)})`;
+            ctx.beginPath();
+            ctx.moveTo(a.p.x, a.p.y);
+            ctx.lineTo(b.p.x, b.p.y);
+            ctx.stroke();
+          }
+        }
+      }
+
+      renderMoonOrbitGuides() {
+        const ctx = this.ctx;
+        const w = this.width, h = this.height;
+        for (const b of this.physics.bodies) {
+          if (!b.orbitCenter) continue;
+          const center = this.physics.bodyMap.get(b.orbitCenter);
+          if (!center) continue;
+          ctx.save();
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+          ctx.setLineDash([4, 6]);
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          let started = false;
+          for (let i = 0; i <= 64; i++) {
+            const ang = (i / 64) * Math.PI * 2;
+            const x = center.baseX + Math.cos(ang) * b.orbitRadius;
+            const z = center.baseZ + Math.sin(ang) * b.orbitRadius;
+            const p = this.camera.project(x, 0, z, w, h);
+            if (!p) continue;
+            if (!started) { ctx.moveTo(p.x, p.y); started = true; }
+            else ctx.lineTo(p.x, p.y);
+          }
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      renderTrajectories() {
+        const ctx = this.ctx;
+        const w = this.width, h = this.height;
+
+        // Flown trail
+        if (this.trail.length > 1) {
+          ctx.save();
+          for (let i = 1; i < this.trail.length; i++) {
+            const a = this.camera.project(this.trail[i - 1].x, 0, this.trail[i - 1].z, w, h);
+            const b = this.camera.project(this.trail[i].x, 0, this.trail[i].z, w, h);
+            if (!a || !b) continue;
+            const ratio = i / this.trail.length;
+            ctx.strokeStyle = `rgba(241, 245, 249, ${(ratio * 0.42).toFixed(3)})`;
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(b.x, b.y);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // Predicted RK4 trajectory (dashed neon line)
+        const pred = this.prediction;
+        if (pred && pred.points.length > 1 && this.state !== 'FAILED') {
+          const lineColor = pred.outcome === 'impact'
+            ? 'rgba(244, 63, 94, 0.78)'
+            : (pred.outcome === 'dock' ? 'rgba(16, 185, 129, 0.88)' : 'rgba(34, 211, 238, 0.78)');
+
+          ctx.save();
+          ctx.strokeStyle = lineColor;
+          ctx.lineWidth = 1.8;
+          ctx.setLineDash([6, 6]);
+          ctx.lineDashOffset = -this.visualTime * 22;
+          ctx.beginPath();
+          let started = false;
+          for (let i = 0; i < pred.points.length; i += 2) {
+            const pt = pred.points[i];
+            const p = this.camera.project(pt.x, 0, pt.z, w, h);
+            if (!p) continue;
+            if (!started) { ctx.moveTo(p.x, p.y); started = true; }
+            else ctx.lineTo(p.x, p.y);
+          }
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // Endpoint marker (impact X or predicted dock diamond)
+          if (pred.impactPoint) {
+            const ep = this.camera.project(pred.impactPoint.x, 0, pred.impactPoint.z, w, h);
+            if (ep) {
+              if (pred.outcome === 'impact') {
+                ctx.strokeStyle = '#f43f5e';
+                ctx.lineWidth = 2.2;
+                ctx.beginPath();
+                ctx.moveTo(ep.x - 6, ep.y - 6); ctx.lineTo(ep.x + 6, ep.y + 6);
+                ctx.moveTo(ep.x + 6, ep.y - 6); ctx.lineTo(ep.x - 6, ep.y + 6);
+                ctx.stroke();
+              } else if (pred.outcome === 'dock') {
+                ctx.strokeStyle = '#10b981';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(ep.x, ep.y, 7, 0, Math.PI * 2);
+                ctx.stroke();
+              }
+            }
+          }
+          ctx.restore();
+        }
+      }
+
+      drawRingHalf(body, proj, frontHalf) {
+        if (!body.ring) return;
+        const ctx = this.ctx;
+        const { inner, outer, tilt, color } = body.ring;
+        const steps = 48;
+        const startI = frontHalf ? 0 : steps;
+        const endI = frontHalf ? steps : steps * 2;
+        const yawOffset = -this.camera.yaw;
+        ctx.save();
+        ctx.fillStyle = `rgba(${color}, ${frontHalf ? 0.56 : 0.36})`;
+        ctx.strokeStyle = `rgba(${color}, ${frontHalf ? 0.78 : 0.45})`;
+        ctx.lineWidth = 0.8;
+
+        ctx.beginPath();
+        for (let i = startI; i <= endI; i++) {
+          const ang = (i / steps) * Math.PI + yawOffset;
+          const lx = Math.cos(ang) * outer;
+          const lz = Math.sin(ang) * outer;
+          const ly = lz * Math.sin(tilt);
+          const lzt = lz * Math.cos(tilt);
+          const p = this.camera.project(body.currX + lx, ly, body.currZ + lzt, this.width, this.height);
+          if (!p) continue;
+          if (i === startI) ctx.moveTo(p.x, p.y);
+          else ctx.lineTo(p.x, p.y);
+        }
+        for (let i = endI; i >= startI; i--) {
+          const ang = (i / steps) * Math.PI + yawOffset;
+          const lx = Math.cos(ang) * inner;
+          const lz = Math.sin(ang) * inner;
+          const ly = lz * Math.sin(tilt);
+          const lzt = lz * Math.cos(tilt);
+          const p = this.camera.project(body.currX + lx, ly, body.currZ + lzt, this.width, this.height);
+          if (!p) continue;
+          ctx.lineTo(p.x, p.y);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      renderBody(body, proj) {
+        const ctx = this.ctx;
+        const r = Math.max(4, body.radius * proj.scale);
+
+        // Gravity anchor stem down into deformed well
+        const wellY = this.physics.computePotentialDepth(body.currX, body.currZ);
+        const wellProj = this.camera.project(body.currX, wellY, body.currZ, this.width, this.height);
+        if (wellProj) {
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(proj.x, proj.y);
+          ctx.lineTo(wellProj.x, wellProj.y);
+          ctx.stroke();
+        }
+
+        // Back ring half
+        if (body.ring) this.drawRingHalf(body, proj, false);
+
+        // Outer atmospheric / corona glow
+        if (body.hasAtmo) {
+          const glowMult = body.type === 'star' ? 2.5 : 1.55;
+          const glow = ctx.createRadialGradient(proj.x, proj.y, r * 0.78, proj.x, proj.y, r * glowMult);
+          glow.addColorStop(0, `rgba(${body.atmoColor}, ${body.type === 'star' ? 0.65 : 0.42})`);
+          glow.addColorStop(0.55, `rgba(${body.atmoColor}, ${body.type === 'star' ? 0.22 : 0.1})`);
+          glow.addColorStop(1, `rgba(${body.atmoColor}, 0)`);
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.arc(proj.x, proj.y, r * glowMult, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Sphere shading
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(proj.x, proj.y, r, 0, Math.PI * 2);
+        ctx.clip();
+
+        if (body.type === 'star') {
+          const sg = ctx.createRadialGradient(proj.x - r * 0.18, proj.y - r * 0.18, r * 0.1, proj.x, proj.y, r);
+          sg.addColorStop(0, '#ffffff');
+          sg.addColorStop(0.45, body.starColor || '#fde68a');
+          sg.addColorStop(1, `rgb(${body.atmoColor})`);
+          ctx.fillStyle = sg;
+          ctx.fillRect(proj.x - r, proj.y - r, r * 2, r * 2);
+        } else {
+          const palettes = {
+            terrestrial: ['#38bdf8', '#1d4ed8', '#091a3d'],
+            gas: ['#fcd34d', '#b45309', '#2b1407'],
+            desert: ['#fbbf24', '#b45309', '#2c1507'],
+            crimson: ['#f87171', '#991b1b', '#270a0a'],
+            ice: ['#a5f3fc', '#0284c7', '#082036'],
+            moon: ['#cbd5e1', '#64748b', '#1e293b']
+          };
+          const pal = palettes[body.type] || palettes.moon;
+          if (body.id === 'neptis') {
+            pal[0] = '#67e8f9'; pal[1] = '#0369a1'; pal[2] = '#071b2d';
+          }
+
+          const g = ctx.createRadialGradient(proj.x - r * 0.34, proj.y - r * 0.34, r * 0.08, proj.x, proj.y, r * 1.15);
+          g.addColorStop(0, pal[0]);
+          g.addColorStop(0.55, pal[1]);
+          g.addColorStop(1, pal[2]);
+          ctx.fillStyle = g;
+          ctx.fillRect(proj.x - r, proj.y - r, r * 2, r * 2);
+
+          // Procedural planetary surface details
+          if (body.type === 'terrestrial') {
+            ctx.fillStyle = 'rgba(34, 197, 94, 0.35)';
+            ctx.beginPath();
+            ctx.ellipse(proj.x - r * 0.12 + Math.sin(this.visualTime * 0.12) * r * 0.08, proj.y - r * 0.15, r * 0.34, r * 0.22, 0.4, 0, Math.PI * 2);
+            ctx.ellipse(proj.x + r * 0.25, proj.y + r * 0.22, r * 0.28, r * 0.18, -0.3, 0, Math.PI * 2);
+            ctx.fill();
+            // Polar ice cap
+            ctx.fillStyle = 'rgba(241, 245, 249, 0.55)';
+            ctx.beginPath();
+            ctx.ellipse(proj.x, proj.y - r * 0.85, r * 0.48, r * 0.18, 0, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (body.type === 'gas') {
+            for (let bIdx = -3; bIdx <= 3; bIdx++) {
+              ctx.fillStyle = bIdx % 2 === 0 ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.14)';
+              ctx.fillRect(proj.x - r, proj.y + bIdx * r * 0.24 - r * 0.06, r * 2, r * 0.12);
+            }
+          } else if (body.type === 'moon' || body.type === 'crimson' || body.type === 'desert') {
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+            ctx.beginPath();
+            ctx.arc(proj.x - r * 0.25, proj.y + r * 0.18, r * 0.18, 0, Math.PI * 2);
+            ctx.arc(proj.x + r * 0.22, proj.y - r * 0.2, r * 0.12, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Sharp terminator shadow crescent
+          const shade = ctx.createRadialGradient(proj.x - r * 0.55, proj.y - r * 0.55, r * 0.35, proj.x, proj.y, r * 1.15);
+          shade.addColorStop(0, 'rgba(0,0,0,0)');
+          shade.addColorStop(0.68, 'rgba(2, 6, 23, 0.25)');
+          shade.addColorStop(1, 'rgba(2, 6, 23, 0.78)');
+          ctx.fillStyle = shade;
+          ctx.fillRect(proj.x - r, proj.y - r, r * 2, r * 2);
+        }
+
+        ctx.restore();
+
+        // Front ring half
+        if (body.ring) this.drawRingHalf(body, proj, true);
+
+        // Crisp subtle body label
+        ctx.font = '500 10px ui-monospace, Menlo, monospace';
+        ctx.fillStyle = 'rgba(203, 213, 225, 0.72)';
+        ctx.textAlign = 'center';
+        ctx.fillText(body.name, proj.x, proj.y + r + 14);
+      }
+
+      renderAsteroid(ast) {
+        const ctx = this.ctx;
+        const rx = ast.rotX + this.visualTime * ast.speedX;
+        const ry = ast.rotY + this.visualTime * ast.speedY;
+        const cx = Math.cos(rx), sx = Math.sin(rx);
+        const cy = Math.cos(ry), sy = Math.sin(ry);
+
+        const transformed = ast.mesh.verts.map(v => {
+          const y1 = v.y * cx - v.z * sx;
+          const z1 = v.y * sx + v.z * cx;
+          const x2 = v.x * cy + z1 * sy;
+          const z2 = -v.x * sy + z1 * cy;
+          return {
+            x: x2 * ast.radius,
+            y: y1 * ast.radius,
+            z: z2 * ast.radius
+          };
+        });
+
+        const screenVerts = transformed.map(tv =>
+          this.camera.project(ast.x + tv.x, ast.y + tv.y, ast.z + tv.z, this.width, this.height)
+        );
+
+        const light = { x: -0.58, y: 0.62, z: -0.52 };
+        const sortedFaces = ast.mesh.faces.map(f => {
+          const v0 = transformed[f[0]], v1 = transformed[f[1]], v2 = transformed[f[2]];
+          const p0 = screenVerts[f[0]], p1 = screenVerts[f[1]], p2 = screenVerts[f[2]];
+          if (!p0 || !p1 || !p2) return null;
+          const e1x = v1.x - v0.x, e1y = v1.y - v0.y, e1z = v1.z - v0.z;
+          const e2x = v2.x - v0.x, e2y = v2.y - v0.y, e2z = v2.z - v0.z;
+          let nx = e1y * e2z - e1z * e2y;
+          let ny = e1z * e2x - e1x * e2z;
+          let nz = e1x * e2y - e1y * e2x;
+          const nl = Math.hypot(nx, ny, nz) || 1;
+          nx /= nl; ny /= nl; nz /= nl;
+          const dot = Math.max(0.1, nx * light.x + ny * light.y + nz * light.z);
+          return { p0, p1, p2, depth: (p0.z + p1.z + p2.z) / 3, shade: dot };
+        }).filter(Boolean).sort((a, b) => b.depth - a.depth);
+
+        for (const face of sortedFaces) {
+          const lum = Math.round(58 + face.shade * 112);
+          ctx.fillStyle = `rgb(${lum}, ${Math.round(lum * 0.94)}, ${Math.round(lum * 0.88)})`;
+          ctx.beginPath();
+          ctx.moveTo(face.p0.x, face.p0.y);
+          ctx.lineTo(face.p1.x, face.p1.y);
+          ctx.lineTo(face.p2.x, face.p2.y);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+
+      renderStation(proj) {
+        const ctx = this.ctx;
+        const st = this.mission.station;
+        const displaySpeed = Math.hypot(this.shuttle.vx, this.shuttle.vz) * PHYSICS_CONFIG.DISPLAY_SPEED_SCALE;
+        const isSafe = displaySpeed < PHYSICS_CONFIG.SAFE_DOCK_MS;
+        const ringHex = isSafe ? '#10b981' : '#f59e0b';
+        const ringRGB = isSafe ? '16, 185, 129' : '245, 158, 11';
+
+        // 3D Docking Ring projected onto the orbital plane
+        const ringSteps = 44;
+        ctx.save();
+        ctx.strokeStyle = `rgba(${ringRGB}, 0.85)`;
+        ctx.lineWidth = isSafe ? 2.4 : 2.1;
+        if (!isSafe) ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        for (let i = 0; i <= ringSteps; i++) {
+          const a = (i / ringSteps) * Math.PI * 2 + this.visualTime * (isSafe ? 0.3 : 0.7);
+          const p = this.camera.project(
+            st.x + Math.cos(a) * st.dockRadius,
+            0,
+            st.z + Math.sin(a) * st.dockRadius,
+            this.width, this.height
+          );
+          if (!p) continue;
+          if (i === 0) ctx.moveTo(p.x, p.y);
+          else ctx.lineTo(p.x, p.y);
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Soft pulsing interior zone fill
+        const pulse = 0.08 + 0.05 * Math.sin(this.visualTime * 3.5);
+        ctx.fillStyle = `rgba(${ringRGB}, ${pulse.toFixed(3)})`;
+        ctx.fill();
+
+        // Solar panels & central truss
+        const spin = this.visualTime * 0.45;
+        const drawWing = (sign) => {
+          const x0 = st.x + Math.cos(spin) * sign * 8;
+          const z0 = st.z + Math.sin(spin) * sign * 8;
+          const x1 = st.x + Math.cos(spin) * sign * 28;
+          const z1 = st.z + Math.sin(spin) * sign * 28;
+          const px = -Math.sin(spin) * 5.5;
+          const pz = Math.cos(spin) * 5.5;
+          const c1 = this.camera.project(x0 + px, 8, z0 + pz, this.width, this.height);
+          const c2 = this.camera.project(x1 + px, 8, z1 + pz, this.width, this.height);
+          const c3 = this.camera.project(x1 - px, 8, z1 - pz, this.width, this.height);
+          const c4 = this.camera.project(x0 - px, 8, z0 - pz, this.width, this.height);
+          if (!c1 || !c2 || !c3 || !c4) return;
+          ctx.fillStyle = '#0284c7';
+          ctx.strokeStyle = '#7dd3fc';
+          ctx.lineWidth = 0.9;
+          ctx.beginPath();
+          ctx.moveTo(c1.x, c1.y); ctx.lineTo(c2.x, c2.y);
+          ctx.lineTo(c3.x, c3.y); ctx.lineTo(c4.x, c4.y);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        };
+
+        drawWing(1);
+        drawWing(-1);
+
+        // Elevated hub beacon
+        const hubProj = this.camera.project(st.x, 8, st.z, this.width, this.height);
+        if (hubProj) {
+          // Altitude drop line
+          ctx.strokeStyle = `rgba(${ringRGB}, 0.5)`;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(proj.x, proj.y);
+          ctx.lineTo(hubProj.x, hubProj.y);
+          ctx.stroke();
+
+          ctx.fillStyle = '#e2e8f0';
+          ctx.strokeStyle = '#334155';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.arc(hubProj.x, hubProj.y, Math.max(5, 7 * hubProj.scale), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = ringHex;
+          ctx.beginPath();
+          ctx.arc(hubProj.x, hubProj.y, Math.max(2.5, 3.2 * hubProj.scale), 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Station text label
+        ctx.font = '600 10px ui-monospace, Menlo, monospace';
+        ctx.fillStyle = ringHex;
+        ctx.textAlign = 'center';
+        ctx.fillText(isSafe ? 'KENETLENMEYE HAZIR' : 'YAVAŞLA (<15 m/s)', proj.x, proj.y - Math.max(22, st.dockRadius * proj.scale * 0.92));
+        ctx.restore();
+      }
+
+      renderShuttle() {
+        if (this.state === 'FAILED') return;
+        const ctx = this.ctx;
+        const sh = this.shuttle;
+        const cy = Math.cos(sh.heading), sy = Math.sin(sh.heading);
+
+        // Helper to transform local shuttle coordinates into 3D world space
+        const toWorld = (lx, ly, lz) => {
+          const b = sh.bank;
+          const rz = lz * Math.cos(b) - ly * Math.sin(b);
+          const ry = lz * Math.sin(b) + ly * Math.cos(b);
+          return this.camera.project(
+            sh.x + lx * cy - rz * sy,
+            ry + 4,
+            sh.z + lx * sy + rz * cy,
+            this.width, this.height
+          );
+        };
+
+        const planeProj = this.camera.project(sh.x, 0, sh.z, this.width, this.height);
+        const bodyProj = this.camera.project(sh.x, 4, sh.z, this.width, this.height);
+        if (!planeProj || !bodyProj) return;
+
+        // Subtle altitude drop stem for crystal-clear 3D positioning
+        ctx.strokeStyle = 'rgba(34, 211, 238, 0.45)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(planeProj.x, planeProj.y);
+        ctx.lineTo(bodyProj.x, bodyProj.y);
+        ctx.stroke();
+
+        // Prograde velocity vector arrow on orbital plane
+        const speed = Math.hypot(sh.vx, sh.vz);
+        if (speed > 4) {
+          const vLen = Math.min(48, speed * 0.65);
+          const vxEnd = sh.x + (sh.vx / speed) * vLen;
+          const vzEnd = sh.z + (sh.vz / speed) * vLen;
+          const vp = this.camera.project(vxEnd, 0, vzEnd, this.width, this.height);
+          if (vp) {
+            ctx.strokeStyle = 'rgba(241, 245, 249, 0.45)';
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.moveTo(planeProj.x, planeProj.y);
+            ctx.lineTo(vp.x, vp.y);
+            ctx.stroke();
+          }
+        }
+
+        // Active thruster flame cone directly behind engine bell
+        if (this.lastThrustVec.active) {
+          const flameLen = 17 + Math.random() * 14;
+          const tailL = toWorld(-9, 0, -3.2);
+          const tailR = toWorld(-9, 0, 3.2);
+          const tip = toWorld(-9 - flameLen, 0, 0);
+          if (tailL && tailR && tip) {
+            const fg = ctx.createLinearGradient(bodyProj.x, bodyProj.y, tip.x, tip.y);
+            fg.addColorStop(0, '#ffffff');
+            fg.addColorStop(0.45, this.lastThrustVec.braking ? '#fbbf24' : '#22d3ee');
+            fg.addColorStop(1, 'rgba(34, 211, 238, 0)');
+            ctx.fillStyle = fg;
+            ctx.beginPath();
+            ctx.moveTo(tailL.x, tailL.y);
+            ctx.lineTo(tip.x, tip.y);
+            ctx.lineTo(tailR.x, tailR.y);
+            ctx.closePath();
+            ctx.fill();
+          }
+        }
+
+        // 3D Shuttle polygons
+        const nose = toWorld(14, 0, 0);
+        const wingL = toWorld(-7, -0.5, -10);
+        const wingR = toWorld(-7, -0.5, 10);
+        const bodyL = toWorld(-9, 1.5, -3.8);
+        const bodyR = toWorld(-9, 1.5, 3.8);
+        const finTip = toWorld(-10, 6.8, 0);
+        const cockpit = toWorld(5.5, 2.2, 0);
+        if (!nose || !wingL || !wingR || !bodyL || !bodyR || !finTip || !cockpit) return;
+
+        // Swept delta wings
+        ctx.fillStyle = '#cbd5e1';
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(nose.x, nose.y);
+        ctx.lineTo(wingL.x, wingL.y);
+        ctx.lineTo(bodyL.x, bodyL.y);
+        ctx.lineTo(bodyR.x, bodyR.y);
+        ctx.lineTo(wingR.x, wingR.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Main ceramic fuselage top
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath();
+        ctx.moveTo(nose.x, nose.y);
+        ctx.lineTo(bodyL.x, bodyL.y);
+        ctx.lineTo(bodyR.x, bodyR.y);
+        ctx.closePath();
+        ctx.fill();
+
+        // Cockpit glint
+        ctx.fillStyle = '#0ea5e9';
+        ctx.beginPath();
+        ctx.arc(cockpit.x, cockpit.y, Math.max(1.8, 2.2 * bodyProj.scale), 0, Math.PI * 2);
+        ctx.fill();
+
+        // Vertical tail stabilizer
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.moveTo(bodyL.x * 0.5 + bodyR.x * 0.5, bodyL.y * 0.5 + bodyR.y * 0.5);
+        ctx.lineTo(finTip.x, finTip.y);
+        ctx.lineTo(cockpit.x, cockpit.y);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      renderParticlesAndShockwaves() {
+        const ctx = this.ctx;
+        const w = this.width, h = this.height;
+
+        for (const sw of this.shockwaves) {
+          const alpha = Math.max(0, sw.life / sw.maxLife);
+          ctx.save();
+          ctx.strokeStyle = `rgba(${sw.color}, ${(alpha * 0.85).toFixed(3)})`;
+          ctx.lineWidth = 2.5 * alpha;
+          ctx.beginPath();
+          for (let i = 0; i <= 36; i++) {
+            const a = (i / 36) * Math.PI * 2;
+            const p = this.camera.project(sw.x + Math.cos(a) * sw.radius, 0, sw.z + Math.sin(a) * sw.radius, w, h);
+            if (!p) continue;
+            if (i === 0) ctx.moveTo(p.x, p.y);
+            else ctx.lineTo(p.x, p.y);
+          }
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        for (const pt of this.particles) {
+          const p = this.camera.project(pt.x, pt.y, pt.z, w, h);
+          if (!p) continue;
+          const alpha = Math.max(0, pt.life / pt.maxLife);
+          const rad = Math.max(0.8, pt.size * p.scale * alpha);
+          ctx.fillStyle = `rgba(${pt.color}, ${(alpha * 0.92).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, rad, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      renderScene() {
+        this.renderBackground();
+        this.renderGravityGrid();
+        this.renderMoonOrbitGuides();
+        this.renderTrajectories();
+
+        // Depth-sort all 3D entities (planets, asteroids, station, shuttle)
+        const drawList = [];
+        for (const b of this.physics.bodies) {
+          const proj = this.camera.project(b.currX, 0, b.currZ, this.width, this.height);
+          if (proj) drawList.push({ kind: 'body', depth: proj.z, obj: b, proj });
+        }
+        for (const a of this.asteroids) {
+          const proj = this.camera.project(a.x, a.y, a.z, this.width, this.height);
+          if (proj) drawList.push({ kind: 'asteroid', depth: proj.z, obj: a, proj });
+        }
+        const stProj = this.camera.project(this.mission.station.x, 0, this.mission.station.z, this.width, this.height);
+        if (stProj) drawList.push({ kind: 'station', depth: stProj.z, proj: stProj });
+
+        const shProj = this.camera.project(this.shuttle.x, 4, this.shuttle.z, this.width, this.height);
+        if (shProj) drawList.push({ kind: 'shuttle', depth: shProj.z, proj: shProj });
+
+        drawList.sort((a, b) => b.depth - a.depth);
+        for (const item of drawList) {
+          if (item.kind === 'body') this.renderBody(item.obj, item.proj);
+          else if (item.kind === 'asteroid') this.renderAsteroid(item.obj);
+          else if (item.kind === 'station') this.renderStation(item.proj);
+          else if (item.kind === 'shuttle') this.renderShuttle();
+        }
+
+        this.renderParticlesAndShockwaves();
+      }
+
+      /* -------------------- Main 60 FPS Loop -------------------- */
+      loop(now) {
+        const rawDt = (now - this.lastFrameTime) / 1000;
+        this.lastFrameTime = now;
+        const dt = Math.min(PHYSICS_CONFIG.MAX_FRAME_DT, Math.max(0.001, rawDt));
+        this.visualTime += dt;
+
+        this.camera.update(dt, this.state === 'BRIEFING');
+
+        if (this.toastTimer > 0) {
+          this.toastTimer -= dt;
+          if (this.toastTimer <= 0) this.dom.toast.classList.remove('visible');
+        }
+
+        if (this.state === 'PLAYING') {
+          this.accumulator += dt;
+          while (this.accumulator >= PHYSICS_CONFIG.FIXED_DT) {
+            this.stepPhysics(PHYSICS_CONFIG.FIXED_DT);
+            this.accumulator -= PHYSICS_CONFIG.FIXED_DT;
+            if (this.state !== 'PLAYING') break;
+          }
+
+          // Sample orbital trail
+          const last = this.trail[this.trail.length - 1];
+          if (!last || Math.hypot(this.shuttle.x - last.x, this.shuttle.z - last.z) > 6) {
+            this.trail.push({ x: this.shuttle.x, z: this.shuttle.z });
+            if (this.trail.length > 150) this.trail.shift();
+          }
+
+          // Refresh trajectory prediction ~20 Hz for rock-solid 60 FPS performance
+          this.predictTick += dt;
+          if (this.predictTick >= 0.045) {
+            this.predictTick = 0;
+            this.prediction = this.physics.predictTrajectory(
+              this.shuttle.x, this.shuttle.z,
+              this.shuttle.vx, this.shuttle.vz,
+              this.simTime, this.asteroids, this.mission.station
+            );
+          }
+          this.updateHUD();
+        } else if (this.state === 'BRIEFING') {
+          // Gently animate orbiting moons in briefing preview
+          this.physics.syncBodiesAt(this.visualTime * 0.45);
+          this.prediction = this.physics.predictTrajectory(
+            this.mission.start.x, this.mission.start.z,
+            this.mission.start.vx, this.mission.start.vz,
+            this.visualTime * 0.45, this.asteroids, this.mission.station
+          );
+        }
+
+        // Update particles & shockwaves
+        for (let i = this.particles.length - 1; i >= 0; i--) {
+          const pt = this.particles[i];
+          pt.x += pt.vx * dt;
+          pt.y += pt.vy * dt;
+          pt.z += pt.vz * dt;
+          pt.life -= dt;
+          if (pt.life <= 0) this.particles.splice(i, 1);
+        }
+        for (let i = this.shockwaves.length - 1; i >= 0; i--) {
+          const sw = this.shockwaves[i];
+          sw.life -= dt;
+          const progress = 1 - Math.max(0, sw.life / sw.maxLife);
+          sw.radius = sw.maxRadius * (1 - Math.pow(1 - progress, 3));
+          if (sw.life <= 0) this.shockwaves.splice(i, 1);
+        }
+
+        this.renderScene();
+        requestAnimationFrame(this.loop.bind(this));
+      }
+    }
+
+    // Boot engine safely after DOM readiness
+    window.addEventListener('DOMContentLoaded', () => {
+      new AstroOrbitGame();
+    });
+  </script>
+</body>
+</html>
